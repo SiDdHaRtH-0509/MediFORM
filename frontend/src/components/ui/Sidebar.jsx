@@ -2,25 +2,15 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image, ScrollView, Modal, Platform } from 'react-native';
 import { COLORS, RADIUS } from '../../constants/theme';
 import {
-  Home,
-  FilePlus2,
-  History,
-  UserCheck,
-  Settings,
   Users,
   Activity,
   CalendarClock,
   Bell,
   AlertTriangle,
-  ShieldCheck,
-  Crown,
-  PanelLeftClose,
-  PanelLeftOpen,
-  LogOut,
   X,
 } from 'lucide-react-native';
 
-function SidebarItem({ icon: Icon, label, active, collapsed, badgeCount = 0, badgeTone = 'critical', onPress }) {
+function SidebarItem({ icon: Icon, label, active, expanded, badgeCount = 0, badgeTone = 'critical', onPress }) {
   const [hovered, setHovered] = useState(false);
 
   const webProps =
@@ -28,80 +18,65 @@ function SidebarItem({ icon: Icon, label, active, collapsed, badgeCount = 0, bad
       ? {
           onMouseEnter: () => setHovered(true),
           onMouseLeave: () => setHovered(false),
-          title: collapsed ? label : undefined,
         }
       : {};
 
   return (
-    <View style={styles.itemOuter}>
-      <TouchableOpacity
-        {...webProps}
-        accessibilityLabel={label}
-        accessibilityRole="button"
-        onPress={onPress}
-        style={[
-          styles.item,
-          collapsed && styles.itemCollapsed,
-          active && styles.itemActive,
-          hovered && !active && styles.itemHovered,
-        ]}
-      >
-        <View style={styles.iconWrap}>
-          <Icon
-            size={17}
-            color={active ? COLORS.primary : hovered ? COLORS.textPrimary : COLORS.textSecondary}
-            strokeWidth={active ? 2.2 : 1.8}
-          />
-          {collapsed && badgeCount > 0 && (
-            <View
-              style={[
-                styles.collapsedDot,
-                { backgroundColor: badgeTone === 'warning' ? COLORS.warning : COLORS.critical },
-              ]}
-            />
-          )}
-        </View>
-
-        {!collapsed && (
-          <Text
-            style={[
-              styles.itemLabel,
-              active && styles.itemLabelActive,
-            ]}
-            numberOfLines={1}
-          >
-            {label}
-          </Text>
-        )}
-
-        {!collapsed && badgeCount > 0 && (
+    <TouchableOpacity
+      {...webProps}
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[
+        styles.item,
+        !expanded && styles.itemCollapsed,
+        active && styles.itemActive,
+        hovered && !active && styles.itemHovered,
+      ]}
+    >
+      <View style={styles.iconWrap}>
+        <Icon
+          size={18}
+          color={active ? COLORS.primary : hovered ? COLORS.textPrimary : COLORS.textSecondary}
+          strokeWidth={active ? 2.2 : 1.8}
+        />
+        {!expanded && badgeCount > 0 && (
           <View
             style={[
-              styles.countBadge,
+              styles.collapsedDot,
               { backgroundColor: badgeTone === 'warning' ? COLORS.warning : COLORS.critical },
             ]}
-          >
-            <Text style={styles.countBadgeText}>{badgeCount > 99 ? '99+' : badgeCount}</Text>
-          </View>
+          />
         )}
-      </TouchableOpacity>
+      </View>
 
-      {/* Hover Tooltip when Collapsed (web) */}
-      {Platform.OS === 'web' && collapsed && hovered && (
-        <View style={styles.tooltip} pointerEvents="none">
-          <Text style={styles.tooltipText}>{label}</Text>
+      {expanded && (
+        <Text
+          style={[styles.itemLabel, active && styles.itemLabelActive]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      )}
+
+      {expanded && badgeCount > 0 && (
+        <View
+          style={[
+            styles.countBadge,
+            { backgroundColor: badgeTone === 'warning' ? COLORS.warning : COLORS.critical },
+          ]}
+        >
+          <Text style={styles.countBadgeText}>{badgeCount > 99 ? '99+' : badgeCount}</Text>
         </View>
       )}
-    </View>
+    </TouchableOpacity>
   );
 }
 
-function SidebarContent({
+function SidebarList({
   activeTab,
   onNavigate,
-  collapsed,
-  onToggleCollapse,
-  onLogout,
+  expanded,
   unreadNotifs = 0,
   activeAlertsCount = 0,
   hasActiveHandoff = false,
@@ -109,14 +84,6 @@ function SidebarContent({
   onCloseDrawer,
   borderColor = COLORS.border,
 }) {
-  const primaryGroup = [
-    { key: 'home', label: 'Home', icon: Home },
-    { key: 'new', label: 'New Transfer', icon: FilePlus2 },
-    { key: 'history', label: 'Old Transfers', icon: History },
-    { key: 'profile', label: 'Profile', icon: UserCheck },
-    { key: 'settings', label: 'Settings', icon: Settings },
-  ];
-
   const clinicalGroup = [
     { key: 'patients', label: 'Patients', icon: Users },
     { key: 'screenings', label: 'Screenings', icon: Activity },
@@ -125,41 +92,34 @@ function SidebarContent({
     { key: 'monitoring', label: 'Risk Monitor', icon: AlertTriangle, badgeCount: activeAlertsCount, badgeTone: 'warning' },
   ];
 
-  const adminGroup = [
-    { key: 'verifier', label: 'Verifier', icon: ShieldCheck },
-    { key: 'plans', label: 'Plans & License', icon: Crown },
-  ];
-
   const handleSelect = (key) => {
     onNavigate(key);
     if (isDrawer && onCloseDrawer) onCloseDrawer();
   };
 
   return (
-    <View
-      style={[
-        styles.sidebar,
-        {
-          width: isDrawer ? 256 : collapsed ? 64 : 232,
-          borderRightColor: borderColor,
-        },
-        Platform.OS === 'web' && !isDrawer && { transitionProperty: 'width', transitionDuration: '180ms' },
-      ]}
-    >
-      {/* Brand / Logo Header */}
-      <View style={[styles.brandRow, collapsed && !isDrawer && styles.brandRowCollapsed]}>
+    <>
+      {/* Logo header — clicking returns to Homepage */}
+      <View
+        style={[
+          styles.brandRow,
+          !expanded && !isDrawer && styles.brandRowCollapsed,
+          { borderBottomColor: borderColor },
+        ]}
+      >
         <TouchableOpacity
           onPress={() => handleSelect('home')}
-          style={[styles.brandBtn, collapsed && !isDrawer && { justifyContent: 'center' }]}
+          accessibilityLabel="MediFORM Home"
+          style={[styles.brandBtn, !expanded && !isDrawer && { justifyContent: 'center' }]}
         >
           <Image
             source={require('../../../assets/logo.png')}
             style={{ width: 28, height: 28, resizeMode: 'contain' }}
           />
-          {(!collapsed || isDrawer) && (
-            <View style={{ marginLeft: 9 }}>
-              <Text style={styles.brandName}>MediFORM</Text>
-              <Text style={styles.brandSub}>Clinical Handoff</Text>
+          {(expanded || isDrawer) && (
+            <View style={{ marginLeft: 10 }}>
+              <Text style={styles.brandName} numberOfLines={1}>MediFORM</Text>
+              <Text style={styles.brandSub} numberOfLines={1}>Home</Text>
             </View>
           )}
         </TouchableOpacity>
@@ -170,91 +130,39 @@ function SidebarContent({
         )}
       </View>
 
-      {/* Navigation Groups */}
+      {/* Only Clinical Tools (Workspace & Administration removed — already on Home / account menu) */}
       <ScrollView style={styles.scrollArea} showsVerticalScrollIndicator={false}>
         <View style={styles.group}>
-          {(!collapsed || isDrawer) && <Text style={styles.groupLabel}>Workspace</Text>}
-          {primaryGroup.map((item) => (
-            <SidebarItem
-              key={item.key}
-              icon={item.icon}
-              label={item.label}
-              active={activeTab === item.key}
-              collapsed={collapsed && !isDrawer}
-              onPress={() => handleSelect(item.key)}
-            />
-          ))}
-        </View>
-
-        {hasActiveHandoff && (
-          <View style={styles.group}>
-            <SidebarItem
-              icon={Activity}
-              label="Active Handoff"
-              active={activeTab === 'receiver'}
-              collapsed={collapsed && !isDrawer}
-              badgeCount={1}
-              badgeTone="critical"
-              onPress={() => handleSelect('receiver')}
-            />
-          </View>
-        )}
-
-        <View style={[styles.divider, { backgroundColor: borderColor }]} />
-
-        <View style={styles.group}>
-          {(!collapsed || isDrawer) && <Text style={styles.groupLabel}>Clinical Tools</Text>}
+          {(expanded || isDrawer) && <Text style={styles.groupLabel}>Clinical Tools</Text>}
           {clinicalGroup.map((item) => (
             <SidebarItem
               key={item.key}
               icon={item.icon}
               label={item.label}
               active={activeTab === item.key}
-              collapsed={collapsed && !isDrawer}
+              expanded={expanded || isDrawer}
               badgeCount={item.badgeCount}
               badgeTone={item.badgeTone}
               onPress={() => handleSelect(item.key)}
             />
           ))}
-        </View>
 
-        <View style={[styles.divider, { backgroundColor: borderColor }]} />
-
-        <View style={styles.group}>
-          {(!collapsed || isDrawer) && <Text style={styles.groupLabel}>Administration</Text>}
-          {adminGroup.map((item) => (
-            <SidebarItem
-              key={item.key}
-              icon={item.icon}
-              label={item.label}
-              active={activeTab === item.key}
-              collapsed={collapsed && !isDrawer}
-              onPress={() => handleSelect(item.key)}
-            />
-          ))}
+          {hasActiveHandoff && (
+            <View style={{ marginTop: 8 }}>
+              <SidebarItem
+                icon={Activity}
+                label="Active Handoff"
+                active={activeTab === 'receiver'}
+                expanded={expanded || isDrawer}
+                badgeCount={1}
+                badgeTone="critical"
+                onPress={() => handleSelect('receiver')}
+              />
+            </View>
+          )}
         </View>
       </ScrollView>
-
-      {/* Footer: Collapse / Expand + Sign out */}
-      <View style={[styles.footer, { borderTopColor: borderColor }]}>
-        {!isDrawer && (
-          <SidebarItem
-            icon={collapsed ? PanelLeftOpen : PanelLeftClose}
-            label={collapsed ? 'Expand sidebar' : 'Collapse'}
-            active={false}
-            collapsed={collapsed}
-            onPress={onToggleCollapse}
-          />
-        )}
-        <SidebarItem
-          icon={LogOut}
-          label="Sign out"
-          active={false}
-          collapsed={collapsed && !isDrawer}
-          onPress={onLogout}
-        />
-      </View>
-    </View>
+    </>
   );
 }
 
@@ -262,8 +170,11 @@ export function Sidebar({
   isMobile,
   mobileOpen,
   onCloseMobile,
+  borderColor = COLORS.border,
   ...props
 }) {
+  const [isHovered, setIsHovered] = useState(false);
+
   if (isMobile) {
     if (!mobileOpen) return null;
     return (
@@ -274,12 +185,15 @@ export function Sidebar({
         onRequestClose={onCloseMobile}
       >
         <View style={styles.drawerBackdrop}>
-          <SidebarContent
-            {...props}
-            collapsed={false}
-            isDrawer
-            onCloseDrawer={onCloseMobile}
-          />
+          <View style={[styles.drawerPanel, { borderRightColor: borderColor }]}>
+            <SidebarList
+              {...props}
+              expanded
+              isDrawer
+              onCloseDrawer={onCloseMobile}
+              borderColor={borderColor}
+            />
+          </View>
           <TouchableOpacity
             style={styles.drawerScrim}
             activeOpacity={1}
@@ -290,16 +204,68 @@ export function Sidebar({
     );
   }
 
-  return <SidebarContent {...props} isDrawer={false} />;
+  // Desktop: Auto-collapsing hover-expand rail.
+  // Outer slot stays a calm fixed 64px so main clinical content never shifts or flickers on hover.
+  const webHoverProps =
+    Platform.OS === 'web'
+      ? {
+          onMouseEnter: () => setIsHovered(true),
+          onMouseLeave: () => setIsHovered(false),
+        }
+      : {};
+
+  return (
+    <View style={styles.slot} {...webHoverProps}>
+      <View
+        style={[
+          styles.floatingRail,
+          {
+            width: isHovered ? 220 : 64,
+            borderRightColor: borderColor,
+          },
+          isHovered && styles.floatingRailExpanded,
+          Platform.OS === 'web' && {
+            transitionProperty: 'width, box-shadow',
+            transitionDuration: '170ms',
+            transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          },
+        ]}
+      >
+        <SidebarList
+          {...props}
+          expanded={isHovered}
+          isDrawer={false}
+          borderColor={borderColor}
+        />
+      </View>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-  sidebar: {
+  slot: {
+    width: 64,
+    zIndex: 50,
+    position: 'relative',
+  },
+  floatingRail: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
     backgroundColor: '#FFFFFF',
     borderRightWidth: 1,
     borderRightColor: COLORS.border,
-    flexDirection: 'column',
-    zIndex: 40,
+    overflow: 'hidden',
+  },
+  floatingRailExpanded: {
+    boxShadow: '6px 0 24px rgba(15, 23, 42, 0.12)',
+  },
+  drawerPanel: {
+    width: 244,
+    backgroundColor: '#FFFFFF',
+    borderRightWidth: 1,
+    borderRightColor: COLORS.border,
   },
   brandRow: {
     height: 54,
@@ -339,11 +305,11 @@ const styles = StyleSheet.create({
   },
   scrollArea: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 14,
   },
   group: {
     paddingHorizontal: 8,
-    gap: 2,
+    gap: 4,
   },
   groupLabel: {
     fontSize: 10.5,
@@ -353,22 +319,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     paddingHorizontal: 10,
     marginBottom: 4,
-    marginTop: 2,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: COLORS.border,
-    marginVertical: 10,
-    marginHorizontal: 12,
-  },
-  itemOuter: {
-    position: 'relative',
   },
   item: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderRadius: RADIUS.md,
     ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
@@ -376,7 +332,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 0,
     width: 44,
-    height: 38,
+    height: 40,
     alignSelf: 'center',
   },
   itemActive: {
@@ -392,10 +348,11 @@ const styles = StyleSheet.create({
   },
   itemLabel: {
     flex: 1,
-    marginLeft: 10,
+    marginLeft: 12,
     fontSize: 13,
     fontWeight: '500',
     color: COLORS.textSecondary,
+    whiteSpace: 'nowrap',
   },
   itemLabelActive: {
     color: COLORS.primary,
@@ -424,31 +381,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 10,
     fontWeight: '700',
-  },
-  tooltip: {
-    position: 'absolute',
-    left: 56,
-    top: '50%',
-    transform: [{ translateY: -14 }],
-    backgroundColor: '#0F172A',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
-    zIndex: 9999,
-    whiteSpace: 'nowrap',
-    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.2)',
-  },
-  tooltipText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  footer: {
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    gap: 2,
   },
   drawerBackdrop: {
     flex: 1,

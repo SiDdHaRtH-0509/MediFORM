@@ -553,6 +553,11 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
   const navigateTo = (tab) => {
     setShowAccountMenu(false);
     setMobileMenuOpen(false);
+    if (tab === 'new') {
+      // Close any open overlays/modals when opening the transfer form for distraction-free focus
+      setShowQRScanModal(false);
+      setShowQRGenModal(false);
+    }
     setActiveTab(tab);
   };
 
@@ -589,16 +594,13 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
   return (
     <SafeAreaView style={[styles.dashboardContainer, { backgroundColor: canvasBg }]}>
       <View style={styles.shellRow}>
-        {/* Responsive Expandable/Collapsible Sidebar (Desktop) & Drawer (Mobile) */}
+        {/* Responsive Auto-Hover Sidebar (Desktop) & Drawer (Mobile) */}
         <Sidebar
           isMobile={isMobile}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
           activeTab={activeTab}
           onNavigate={navigateTo}
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={toggleSidebar}
-          onLogout={logout}
           unreadNotifs={unreadNotifs}
           activeAlertsCount={activeAlertsCount}
           hasActiveHandoff={Boolean(selectedTransfer)}
@@ -632,7 +634,15 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
                 </TouchableOpacity>
               )}
               {!isMobile && (
-                <Text style={styles.pageCrumb}>{PAGE_TITLES[activeTab] || 'Home'}</Text>
+                <TouchableOpacity
+                  onPress={() => navigateTo('home')}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                >
+                  <Text style={styles.pageCrumb}>{PAGE_TITLES[activeTab] || 'Home'}</Text>
+                  {activeTab !== 'home' && (
+                    <Text style={styles.homeHintLink}>· Home</Text>
+                  )}
+                </TouchableOpacity>
               )}
             </View>
 
@@ -1248,6 +1258,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.textPrimary,
     letterSpacing: -0.2,
+  },
+  homeHintLink: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textMuted,
   },
   bellBtn: {
     position: 'relative',

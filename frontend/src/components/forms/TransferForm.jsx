@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
-  useWindowDimensions,
   Platform,
 } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
@@ -39,8 +38,8 @@ import {
   Square,
   X,
   ArrowRight,
-  LayoutList,
   Layers,
+  LayoutList,
 } from 'lucide-react-native';
 
 const DRAFT_STORAGE_KEY = 'mediform_transfer_draft_v2';
@@ -156,21 +155,18 @@ const CLINICAL_TEMPLATES = [
 ];
 
 const SECTIONS = [
-  { key: 'sec_1', num: '1', label: 'Patient Information', short: 'Patient', required: true },
-  { key: 'sec_2', num: '2', label: 'Destination & Routing', short: 'Routing', required: true },
-  { key: 'sec_3', num: '3', label: 'Clinical Assessment', short: 'Assessment', required: false },
-  { key: 'sec_4', num: '4', label: 'Diagnosis & Allergies', short: 'Diagnosis', required: true },
-  { key: 'sec_5', num: '5', label: 'Medications & Vitals', short: 'Meds & Vitals', required: false },
-  { key: 'sec_6', num: '6', label: 'Investigations & Labs', short: 'Labs', required: false },
-  { key: 'sec_7', num: '7', label: 'Orders', short: 'Orders', required: false },
-  { key: 'sec_8', num: '8', label: 'Review & Secure Handoff', short: 'Review', required: false },
+  { key: 'sec_1', num: '1', short: 'Patient', required: true },
+  { key: 'sec_2', num: '2', short: 'Routing', required: true },
+  { key: 'sec_3', num: '3', short: 'Assessment', required: false },
+  { key: 'sec_4', num: '4', short: 'Diagnosis', required: true },
+  { key: 'sec_5', num: '5', short: 'Meds & Vitals', required: false },
+  { key: 'sec_6', num: '6', short: 'Labs', required: false },
+  { key: 'sec_7', num: '7', short: 'Orders', required: false },
+  { key: 'sec_8', num: '8', short: 'Review', required: false },
 ];
 
 export function TransferForm({ onTransferCreated, initialData }) {
   const { user } = useAuth();
-  const { width } = useWindowDimensions();
-  const isWide = width >= 1024;
-
   const scrollViewRef = useRef(null);
   const sectionYPositions = useRef({});
   const idempotencyKeyRef = useRef(generateUUID());
@@ -200,7 +196,6 @@ export function TransferForm({ onTransferCreated, initialData }) {
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState(null);
 
-  // Auto-populate clinician defaults if empty
   useEffect(() => {
     if (!user) return;
     setFormData((prev) => ({
@@ -214,7 +209,6 @@ export function TransferForm({ onTransferCreated, initialData }) {
     }));
   }, [user]);
 
-  // Auto-save draft locally (never overwrite when coming from a patient prefill until user edits)
   useEffect(() => {
     const timer = setTimeout(() => {
       storage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(formData));
@@ -272,14 +266,12 @@ export function TransferForm({ onTransferCreated, initialData }) {
     }
     if (key === 'sec_4') {
       const algList = formData.alg || [];
-      const conflictAlg = algList.includes('No Known Allergies') && algList.length > 1;
-      if (conflictAlg) return 'error';
+      if (algList.includes('No Known Allergies') && algList.length > 1) return 'error';
       return formData.pd?.trim() && algList.length > 0 ? 'done' : 'incomplete';
     }
     if (key === 'sec_5') {
       const hasVitals = formData.vit?.hr || formData.vit?.bp || formData.vit?.spo2;
-      const hasMeds = (formData.med || []).length > 0;
-      return hasVitals || hasMeds ? 'done' : 'optional';
+      return hasVitals || (formData.med || []).length > 0 ? 'done' : 'optional';
     }
     if (key === 'sec_6') return (formData.pi || []).length > 0 ? 'done' : 'optional';
     if (key === 'sec_7') return (formData.otherDetails || []).length > 0 ? 'done' : 'optional';
@@ -289,6 +281,7 @@ export function TransferForm({ onTransferCreated, initialData }) {
   const completedCount = SECTIONS.filter((s) => s.key !== 'sec_8' && getSectionStatus(s.key) === 'done').length;
   const requiredSections = SECTIONS.filter((s) => s.required);
   const missingRequiredCount = requiredSections.filter((s) => getSectionStatus(s.key) !== 'done').length;
+  const progressPct = Math.round((completedCount / 7) * 100);
 
   const validateAllFields = () => {
     const errors = [];
@@ -349,19 +342,13 @@ export function TransferForm({ onTransferCreated, initialData }) {
     setIsSubmitting(true);
     setApiErrorMsg(null);
     try {
-      const payload = {
-        ...formData,
-        age: Number(formData.age),
-      };
+      const payload = { ...formData, age: Number(formData.age) };
       const response = await api.createTransfer(payload, { 'Idempotency-Key': idempotencyKeyRef.current });
       idempotencyKeyRef.current = generateUUID();
       storage.removeItem(DRAFT_STORAGE_KEY);
       setShowReviewModal(false);
       setConsentConfirmed(false);
-
-      if (onTransferCreated) {
-        onTransferCreated(response.transfer);
-      }
+      if (onTransferCreated) onTransferCreated(response.transfer);
     } catch (err) {
       setShowReviewModal(false);
       setApiErrorMsg(err.message || 'Failed to create transfer record. Please try again.');
@@ -414,10 +401,7 @@ export function TransferForm({ onTransferCreated, initialData }) {
                     <ChevronRight size={15} color={COLORS.textSecondary} />
                   )}
                   <Text style={styles.collapsibleTitle}>EMS, Ambulance & Live GPS Details</Text>
-                  <Badge
-                    label={hasEmsInfo ? 'Added' : 'Optional'}
-                    variant={hasEmsInfo ? 'success' : 'neutral'}
-                  />
+                  <Badge label={hasEmsInfo ? 'Added' : 'Optional'} variant={hasEmsInfo ? 'success' : 'neutral'} />
                 </View>
                 <Text style={styles.collapsibleAction}>{emsExpanded ? 'Hide' : 'Expand'}</Text>
               </TouchableOpacity>
@@ -430,13 +414,7 @@ export function TransferForm({ onTransferCreated, initialData }) {
           </Card>
         );
       case 2:
-        return (
-          <ClinicalInformationSection
-            formData={formData}
-            onChange={handleFieldChange}
-            mode="assessment"
-          />
-        );
+        return <ClinicalInformationSection formData={formData} onChange={handleFieldChange} mode="assessment" />;
       case 3:
         return (
           <Card
@@ -494,323 +472,250 @@ export function TransferForm({ onTransferCreated, initialData }) {
     }
   };
 
-  const progressPct = Math.round((completedCount / 7) * 100);
-
-  const renderPresetChips = (compact = false) => (
-    <View style={[styles.presetWrap, compact && { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }]}>
-      {CLINICAL_TEMPLATES.map((tpl) => (
-        <TouchableOpacity
-          key={tpl.id}
-          onPress={() => applyClinicalTemplate(tpl)}
-          style={[styles.presetChip, compact && styles.presetChipCompact]}
-        >
-          <Text style={styles.presetChipText}>{tpl.label}</Text>
-        </TouchableOpacity>
-      ))}
-    </View>
-  );
-
   return (
     <View style={styles.root}>
-      {/* Main Responsive Split Layout */}
-      <View style={styles.bodySplit}>
-        {/* Desktop Left Clinical Workflow Rail */}
-        {isWide && (
-          <View style={styles.sidebar}>
-            <View style={styles.sidebarHeader}>
-              <Text style={styles.sidebarTitle}>New Transfer</Text>
-              <Text style={styles.sidebarSub}>
-                MF-108{draftSavedAt ? ` · Saved ${draftSavedAt}` : ''}
-              </Text>
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
-              </View>
-              <View style={styles.progressMetaRow}>
-                <Text style={styles.progressMetaText}>{completedCount} of 7 sections filled</Text>
-                {missingRequiredCount > 0 ? (
-                  <Text style={styles.progressMissing}>{missingRequiredCount} req. left</Text>
-                ) : (
-                  <Text style={styles.progressReady}>Ready</Text>
-                )}
-              </View>
-            </View>
-
-            <ScrollView style={styles.sidebarNav} showsVerticalScrollIndicator={false}>
-              {SECTIONS.map((sec, idx) => {
-                const st = getSectionStatus(sec.key);
-                const active = viewMode === 'guided' ? guidedIndex === idx : activeSectionKey === sec.key;
-                return (
-                  <TouchableOpacity
-                    key={sec.key}
-                    onPress={() => scrollToSection(sec.key)}
-                    style={[styles.railItem, active && styles.railItemActive]}
-                  >
-                    <View
-                      style={[
-                        styles.railIndicator,
-                        st === 'done' && styles.railIndicatorDone,
-                        st === 'error' && styles.railIndicatorError,
-                        active && st !== 'error' && st !== 'done' && styles.railIndicatorActive,
-                      ]}
-                    >
-                      {st === 'done' ? (
-                        <Check size={10} color="#FFFFFF" strokeWidth={3} />
-                      ) : st === 'error' ? (
-                        <Text style={styles.railDotExcl}>!</Text>
-                      ) : (
-                        <Text style={[styles.railNum, active && { color: COLORS.primary }]}>{sec.num}</Text>
-                      )}
-                    </View>
-                    <Text
-                      style={[
-                        styles.railLabel,
-                        active && styles.railLabelActive,
-                        st === 'error' && { color: COLORS.critical },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {sec.label}
-                    </Text>
-                    {sec.required && st !== 'done' && (
-                      <Text style={styles.reqAsterisk}>*</Text>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-
-              {/* Compact Quick ER Presets — secondary & clearly labelled */}
-              <View style={styles.sidebarDivider} />
-              <View style={styles.presetBlock}>
-                <Text style={styles.presetHeading}>Quick-fill ER protocol</Text>
-                {renderPresetChips(false)}
-              </View>
-
-              <View style={styles.sidebarDivider} />
-              <View style={styles.sidebarTools}>
+      {/* Single Clean Minimal Top Stepper Strip (NO second sidebar!) */}
+      <View style={styles.topStrip}>
+        <View style={styles.topStripInner}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stepperRow}>
+            {SECTIONS.map((sec, idx) => {
+              const st = getSectionStatus(sec.key);
+              const active = viewMode === 'guided' ? guidedIndex === idx : activeSectionKey === sec.key;
+              return (
                 <TouchableOpacity
-                  onPress={() => setViewMode(viewMode === 'folio' ? 'guided' : 'folio')}
-                  style={styles.toolBtn}
+                  key={sec.key}
+                  onPress={() => scrollToSection(sec.key)}
+                  style={[styles.stepItem, active && styles.stepItemActive]}
                 >
-                  {viewMode === 'folio' ? (
-                    <Layers size={13} color={COLORS.textSecondary} />
-                  ) : (
-                    <LayoutList size={13} color={COLORS.textSecondary} />
-                  )}
-                  <Text style={styles.toolBtnText}>
-                    {viewMode === 'folio' ? 'Switch to step view' : 'Show all sections'}
+                  <View
+                    style={[
+                      styles.stepDot,
+                      st === 'done' && styles.stepDotDone,
+                      st === 'error' && styles.stepDotError,
+                      active && st !== 'done' && st !== 'error' && styles.stepDotActive,
+                    ]}
+                  >
+                    {st === 'done' ? (
+                      <Check size={9} color="#FFFFFF" strokeWidth={3} />
+                    ) : (
+                      <Text style={[styles.stepNum, active && { color: COLORS.primary }, st === 'error' && { color: '#FFFFFF' }]}>
+                        {st === 'error' ? '!' : sec.num}
+                      </Text>
+                    )}
+                  </View>
+                  <Text
+                    style={[
+                      styles.stepLabel,
+                      active && styles.stepLabelActive,
+                      st === 'error' && { color: COLORS.critical },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {sec.short}
+                    {sec.required && st !== 'done' ? <Text style={{ color: COLORS.critical }}> *</Text> : null}
                   </Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => setShowClearModal(true)}
-                  style={styles.toolBtn}
-                >
-                  <RotateCcw size={13} color={COLORS.textMuted} />
-                  <Text style={[styles.toolBtnText, { color: COLORS.textMuted }]}>Reset draft</Text>
-                </TouchableOpacity>
-              </View>
-            </ScrollView>
+              );
+            })}
+          </ScrollView>
+
+          <View style={styles.topRightMeta}>
+            <TouchableOpacity
+              onPress={() => setViewMode(viewMode === 'folio' ? 'guided' : 'folio')}
+              style={styles.metaActionBtn}
+            >
+              {viewMode === 'folio' ? (
+                <Layers size={13} color={COLORS.textSecondary} />
+              ) : (
+                <LayoutList size={13} color={COLORS.textSecondary} />
+              )}
+              <Text style={styles.metaActionText}>
+                {viewMode === 'folio' ? 'Step view' : 'All sections'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setShowClearModal(true)} style={styles.metaActionBtn}>
+              <RotateCcw size={13} color={COLORS.textMuted} />
+              <Text style={[styles.metaActionText, { color: COLORS.textMuted }]}>Reset</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+        </View>
+      </View>
+
+      {/* Main Centered Spacious Clinical Workspace */}
+      <ScrollView ref={scrollViewRef} contentContainerStyle={styles.scrollContent}>
+        {/* Minimal Patient Context + Quick ER Protocols Row */}
+        <View style={styles.contextBar}>
+          <View style={styles.contextLeft}>
+            <Text style={styles.contextName} numberOfLines={1}>
+              {formData.nam?.trim() || 'New Patient Transfer'}
+            </Text>
+            <Text style={styles.contextMeta} numberOfLines={1}>
+              {formData.pid || 'UHID pending'} · {formData.age ? `${formData.age}y` : 'Age —'} · {formData.bg || 'BG —'}
+            </Text>
+          </View>
+
+          <View style={styles.contextRight}>
+            <Badge
+              label={formData.priority || 'Emergency'}
+              variant={formData.priority === 'Emergency' ? 'critical' : formData.priority === 'Urgent' ? 'warning' : 'neutral'}
+              dot
+            />
+            {realAllergies.length > 0 && (
+              <Badge
+                label={`Allergy: ${realAllergies[0]}${realAllergies.length > 1 ? ` +${realAllergies.length - 1}` : ''}`}
+                variant="critical"
+              />
+            )}
+            <Badge
+              label={`NEWS2 ${news.score}`}
+              variant={news.riskLevel === 'HIGH' ? 'critical' : news.riskLevel === 'MEDIUM' ? 'warning' : 'success'}
+            />
+          </View>
+        </View>
+
+        <View style={styles.protocolRow}>
+          <Text style={styles.protocolLabel}>Quick fill:</Text>
+          {CLINICAL_TEMPLATES.map((tpl) => (
+            <TouchableOpacity
+              key={tpl.id}
+              onPress={() => applyClinicalTemplate(tpl)}
+              style={styles.protocolChip}
+            >
+              <Text style={styles.protocolChipText}>{tpl.label}</Text>
+            </TouchableOpacity>
+          ))}
+          <View style={{ flex: 1 }} />
+          {draftSavedAt ? (
+            <Text style={styles.savedText}>Draft saved {draftSavedAt}</Text>
+          ) : null}
+        </View>
+
+        {drugConflicts.length > 0 && (
+          <AlertCard
+            type="critical"
+            title={`Drug-Allergy Conflict Alert (${drugConflicts.length})`}
+            message={drugConflicts.map((c) => c.message).join(' ')}
+          />
+        )}
+
+        {validationErrors.length > 0 && (
+          <View style={styles.errorBanner}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 6 }}>
+              <AlertCircle size={15} color={COLORS.critical} />
+              <Text style={styles.errorBannerTitle}>
+                Complete {validationErrors.length} required field{validationErrors.length > 1 ? 's' : ''} before submission
+              </Text>
+            </View>
+            {validationErrors.map((err, idx) => (
+              <TouchableOpacity
+                key={idx}
+                onPress={() => scrollToSection(err.sectionKey)}
+                style={styles.errorRow}
+              >
+                <Text style={styles.errorRowText}>· {err.message}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                  <Text style={styles.errorJump}>Go</Text>
+                  <ArrowRight size={11} color={COLORS.primary} />
+                </View>
+              </TouchableOpacity>
+            ))}
           </View>
         )}
 
-        {/* Right Scrollable Clinical Workspace */}
-        <View style={styles.mainPane}>
-          {/* Tablet Compact Section Strip */}
-          {!isWide && (
-            <View style={styles.tabletBar}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabletScroll}>
-                {SECTIONS.map((sec, idx) => {
-                  const st = getSectionStatus(sec.key);
-                  const active = viewMode === 'guided' ? guidedIndex === idx : activeSectionKey === sec.key;
-                  return (
-                    <TouchableOpacity
-                      key={sec.key}
-                      onPress={() => scrollToSection(sec.key)}
-                      style={[
-                        styles.tabletChip,
-                        active && styles.tabletChipActive,
-                        st === 'error' && { borderColor: COLORS.critical, backgroundColor: COLORS.criticalBg },
-                      ]}
-                    >
-                      {st === 'done' && <Check size={11} color={COLORS.success} style={{ marginRight: 4 }} />}
-                      <Text style={[styles.tabletChipText, active && { color: COLORS.primary, fontWeight: '600' }]}>
-                        {sec.num}. {sec.short}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+        {apiErrorMsg && (
+          <AlertCard type="critical" title="Transfer Submission Failed" message={apiErrorMsg} />
+        )}
+
+        {showClearModal && (
+          <View style={styles.clearBox}>
+            <View style={{ flex: 1, marginRight: 12 }}>
+              <Text style={styles.clearTitle}>Reset this transfer draft?</Text>
+              <Text style={styles.clearSub}>All entered details in this draft will be cleared.</Text>
             </View>
-          )}
-
-          {/* Compact Emergency-First Patient Context Bar */}
-          <View style={styles.contextStrip}>
-            <View style={styles.contextInner}>
-              <View style={styles.contextIdentity}>
-                <Text style={styles.contextName} numberOfLines={1}>
-                  {formData.nam?.trim() || 'Untitled Transfer Folio'}
-                </Text>
-                <Text style={styles.contextMeta} numberOfLines={1}>
-                  {formData.pid || 'UHID pending'} · {formData.age ? `${formData.age}y` : 'Age —'} · {formData.bg || 'BG —'}
-                </Text>
-              </View>
-
-              <View style={styles.contextBadges}>
-                <Badge
-                  label={formData.priority || 'Emergency'}
-                  variant={formData.priority === 'Emergency' ? 'critical' : formData.priority === 'Urgent' ? 'warning' : 'neutral'}
-                  dot
-                />
-                {realAllergies.length > 0 && (
-                  <Badge label={`Allergy: ${realAllergies[0]}${realAllergies.length > 1 ? ` +${realAllergies.length - 1}` : ''}`} variant="critical" />
-                )}
-                <Badge
-                  label={`NEWS2 ${news.score}`}
-                  variant={news.riskLevel === 'HIGH' ? 'critical' : news.riskLevel === 'MEDIUM' ? 'warning' : 'success'}
-                />
-              </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Button title="Keep draft" onPress={() => setShowClearModal(false)} variant="outline" size="small" />
+              <Button title="Reset" onPress={confirmClearForm} variant="critical" size="small" />
             </View>
           </View>
+        )}
 
-          <ScrollView ref={scrollViewRef} contentContainerStyle={styles.scrollContent}>
-            {/* Tablet compact presets + view controls */}
-            {!isWide && (
-              <View style={styles.tabletPresetRow}>
-                <Text style={styles.tabletPresetLabel}>Protocols:</Text>
-                {renderPresetChips(true)}
-                <View style={{ flex: 1 }} />
-                <TouchableOpacity onPress={() => setShowClearModal(true)}>
-                  <Text style={styles.tabletResetLink}>Reset</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {/* Critical Drug-Allergy Conflict Alert (Emergency-first) */}
-            {drugConflicts.length > 0 && (
-              <AlertCard
-                type="critical"
-                title={`Drug-Allergy Conflict Alert (${drugConflicts.length})`}
-                message={drugConflicts.map((c) => c.message).join(' ')}
-              />
-            )}
-
-            {/* Validation Summary Banner */}
-            {validationErrors.length > 0 && (
-              <View style={styles.errorBanner}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 6 }}>
-                  <AlertCircle size={15} color={COLORS.critical} />
-                  <Text style={styles.errorBannerTitle}>
-                    Complete {validationErrors.length} required field{validationErrors.length > 1 ? 's' : ''} before submission
-                  </Text>
-                </View>
-                {validationErrors.map((err, idx) => (
-                  <TouchableOpacity
-                    key={idx}
-                    onPress={() => scrollToSection(err.sectionKey)}
-                    style={styles.errorRow}
-                  >
-                    <Text style={styles.errorRowText}>· {err.message}</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                      <Text style={styles.errorJump}>Go</Text>
-                      <ArrowRight size={11} color={COLORS.primary} />
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-
-            {apiErrorMsg && (
-              <AlertCard type="critical" title="Transfer Submission Failed" message={apiErrorMsg} />
-            )}
-
-            {showClearModal && (
-              <View style={styles.clearBox}>
-                <View style={{ flex: 1, marginRight: 12 }}>
-                  <Text style={styles.clearTitle}>Reset this transfer draft?</Text>
-                  <Text style={styles.clearSub}>All unsaved fields entered in this folio will be cleared.</Text>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <Button title="Keep draft" onPress={() => setShowClearModal(false)} variant="outline" size="small" />
-                  <Button title="Reset" onPress={confirmClearForm} variant="critical" size="small" />
-                </View>
-              </View>
-            )}
-
-            {viewMode === 'guided' ? (
-              <View>
-                {renderSectionContent(guidedIndex)}
-                <View style={styles.guidedNav}>
-                  <Button
-                    title="Previous"
-                    onPress={() => {
-                      const prev = Math.max(0, guidedIndex - 1);
-                      setGuidedIndex(prev);
-                      setActiveSectionKey(SECTIONS[prev].key);
-                    }}
-                    disabled={guidedIndex === 0}
-                    variant="outline"
-                    icon={<ChevronLeft size={14} color={COLORS.textPrimary} />}
-                  />
-                  <Text style={styles.guidedStepLabel}>
-                    Section {guidedIndex + 1} of {SECTIONS.length}
-                  </Text>
-                  {guidedIndex < SECTIONS.length - 1 ? (
-                    <Button
-                      title={`Next: ${SECTIONS[guidedIndex + 1].short}`}
-                      onPress={() => {
-                        const next = Math.min(SECTIONS.length - 1, guidedIndex + 1);
-                        setGuidedIndex(next);
-                        setActiveSectionKey(SECTIONS[next].key);
-                      }}
-                      variant="primary"
-                    />
-                  ) : (
-                    <Button
-                      title="Review & Create Secure Transfer"
-                      onPress={handleOpenReview}
-                      disabled={isSubmitting}
-                      variant="primary"
-                    />
-                  )}
-                </View>
-              </View>
-            ) : (
-              SECTIONS.map((sec, idx) => (
-                <View key={sec.key} onLayout={(e) => handleSectionLayout(sec.key, e)}>
-                  {renderSectionContent(idx)}
-                </View>
-              ))
-            )}
-          </ScrollView>
-
-          {/* Sticky Primary Action Bar */}
-          <View style={styles.bottomBar}>
-            <View style={styles.bottomInner}>
-              <View style={{ flex: 1, marginRight: 12 }}>
-                <Text style={styles.bottomRoute} numberOfLines={1}>
-                  {formData.fh || 'Origin'} → {formData.th || 'Destination'}
-                </Text>
-                <Text
-                  style={[
-                    styles.bottomStatus,
-                    missingRequiredCount > 0 ? { color: COLORS.warning } : { color: COLORS.success },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {missingRequiredCount > 0
-                    ? `${missingRequiredCount} required section${missingRequiredCount > 1 ? 's' : ''} incomplete`
-                    : 'All required sections ready for review'}
-                </Text>
-              </View>
+        {viewMode === 'guided' ? (
+          <View>
+            {renderSectionContent(guidedIndex)}
+            <View style={styles.guidedNav}>
               <Button
-                title={isSubmitting ? 'Creating...' : 'Review & Create Secure Transfer'}
-                onPress={handleOpenReview}
-                disabled={isSubmitting}
-                variant="primary"
-                size="medium"
-                icon={<ShieldCheck size={14} color="#FFFFFF" />}
+                title="Previous"
+                onPress={() => {
+                  const prev = Math.max(0, guidedIndex - 1);
+                  setGuidedIndex(prev);
+                  setActiveSectionKey(SECTIONS[prev].key);
+                }}
+                disabled={guidedIndex === 0}
+                variant="outline"
+                icon={<ChevronLeft size={14} color={COLORS.textPrimary} />}
               />
+              <Text style={styles.guidedStepLabel}>
+                Step {guidedIndex + 1} of {SECTIONS.length}
+              </Text>
+              {guidedIndex < SECTIONS.length - 1 ? (
+                <Button
+                  title={`Next: ${SECTIONS[guidedIndex + 1].short}`}
+                  onPress={() => {
+                    const next = Math.min(SECTIONS.length - 1, guidedIndex + 1);
+                    setGuidedIndex(next);
+                    setActiveSectionKey(SECTIONS[next].key);
+                  }}
+                  variant="primary"
+                />
+              ) : (
+                <Button
+                  title="Review & Create Secure Transfer"
+                  onPress={handleOpenReview}
+                  disabled={isSubmitting}
+                  variant="primary"
+                />
+              )}
             </View>
           </View>
+        ) : (
+          SECTIONS.map((sec, idx) => (
+            <View key={sec.key} onLayout={(e) => handleSectionLayout(sec.key, e)}>
+              {renderSectionContent(idx)}
+            </View>
+          ))
+        )}
+      </ScrollView>
+
+      {/* Clean Sticky Primary Action Bar */}
+      <View style={styles.bottomBar}>
+        <View style={styles.bottomInner}>
+          <View style={{ flex: 1, marginRight: 12 }}>
+            <Text style={styles.bottomRoute} numberOfLines={1}>
+              {formData.fh || 'Origin'} → {formData.th || 'Destination'}
+            </Text>
+            <Text
+              style={[
+                styles.bottomStatus,
+                missingRequiredCount > 0 ? { color: COLORS.warning } : { color: COLORS.success },
+              ]}
+              numberOfLines={1}
+            >
+              {missingRequiredCount > 0
+                ? `${missingRequiredCount} required section${missingRequiredCount > 1 ? 's' : ''} remaining`
+                : 'Ready to review and create transfer'}
+            </Text>
+          </View>
+          <Button
+            title={isSubmitting ? 'Creating...' : 'Review & Create Secure Transfer'}
+            onPress={handleOpenReview}
+            disabled={isSubmitting}
+            variant="primary"
+            size="medium"
+            icon={<ShieldCheck size={14} color="#FFFFFF" />}
+          />
         </View>
       </View>
 
@@ -890,10 +795,7 @@ export function TransferForm({ onTransferCreated, initialData }) {
                   </View>
                 </View>
 
-                <TouchableOpacity
-                  onPress={() => setShowAiModal(true)}
-                  style={styles.aiLinkRow}
-                >
+                <TouchableOpacity onPress={() => setShowAiModal(true)} style={styles.aiLinkRow}>
                   <Sparkles size={14} color={COLORS.primary} />
                   <Text style={styles.aiLinkText}>Preview AI Clinical Handover Brief</Text>
                 </TouchableOpacity>
@@ -914,11 +816,7 @@ export function TransferForm({ onTransferCreated, initialData }) {
               </ScrollView>
 
               <View style={styles.modalFooter}>
-                <Button
-                  title="Return to Edit"
-                  onPress={() => setShowReviewModal(false)}
-                  variant="outline"
-                />
+                <Button title="Return to Edit" onPress={() => setShowReviewModal(false)} variant="outline" />
                 <Button
                   title={isSubmitting ? 'Creating...' : 'Confirm & Create Secure Transfer'}
                   onPress={handleConfirmSubmit}
@@ -946,285 +844,172 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
-  bodySplit: {
-    flex: 1,
-    flexDirection: 'row',
-  },
-  sidebar: {
-    width: 248,
+  topStrip: {
     backgroundColor: '#FFFFFF',
-    borderRightWidth: 1,
-    borderRightColor: COLORS.border,
-  },
-  sidebarHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
-  sidebarTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-    letterSpacing: -0.2,
-  },
-  sidebarSub: {
-    fontSize: 11,
-    color: COLORS.textMuted,
-    marginTop: 2,
-  },
-  progressTrack: {
-    height: 4,
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 2,
-    marginTop: 10,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: COLORS.primary,
-    borderRadius: 2,
-  },
-  progressMetaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 5,
-  },
-  progressMetaText: {
-    fontSize: 11,
-    color: COLORS.textMuted,
-  },
-  progressMissing: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: COLORS.warning,
-  },
-  progressReady: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: COLORS.success,
-  },
-  sidebarNav: {
-    flex: 1,
-    paddingVertical: 8,
-  },
-  railItem: {
+  topStripInner: {
+    maxWidth: 1080,
+    width: '100%',
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderLeftWidth: 2,
-    borderLeftColor: 'transparent',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    height: 44,
+    gap: 10,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingRight: 8,
+  },
+  stepItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+    borderRadius: RADIUS.sm,
+    gap: 5,
     ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
-  railItemActive: {
+  stepItemActive: {
     backgroundColor: COLORS.primarySoft,
-    borderLeftColor: COLORS.primary,
   },
-  railIndicator: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+  stepDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 9,
   },
-  railIndicatorActive: {
+  stepDotActive: {
     borderColor: COLORS.primary,
-    backgroundColor: '#FFFFFF',
   },
-  railIndicatorDone: {
-    borderColor: COLORS.success,
+  stepDotDone: {
     backgroundColor: COLORS.success,
+    borderColor: COLORS.success,
   },
-  railIndicatorError: {
-    borderColor: COLORS.critical,
+  stepDotError: {
     backgroundColor: COLORS.critical,
+    borderColor: COLORS.critical,
   },
-  railNum: {
-    fontSize: 10,
-    fontWeight: '600',
+  stepNum: {
+    fontSize: 9.5,
+    fontWeight: '700',
     color: COLORS.textMuted,
   },
-  railDotExcl: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  railLabel: {
-    flex: 1,
-    fontSize: 12.5,
+  stepLabel: {
+    fontSize: 12,
     fontWeight: '500',
     color: COLORS.textSecondary,
   },
-  railLabelActive: {
+  stepLabelActive: {
     color: COLORS.primary,
     fontWeight: '600',
   },
-  reqAsterisk: {
-    fontSize: 12,
-    color: COLORS.critical,
-    fontWeight: '700',
-    marginLeft: 4,
+  topRightMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
-  sidebarDivider: {
-    height: 1,
-    backgroundColor: COLORS.border,
-    marginVertical: 10,
-    marginHorizontal: 14,
-  },
-  presetBlock: {
-    paddingHorizontal: 14,
-  },
-  presetHeading: {
+  savedText: {
     fontSize: 11,
-    fontWeight: '600',
     color: COLORS.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-    marginBottom: 7,
   },
-  presetWrap: {
-    gap: 5,
-  },
-  presetChip: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceSubtle,
-    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
-  },
-  presetChipCompact: {
-    paddingVertical: 4,
-    paddingHorizontal: 9,
-  },
-  presetChipText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: COLORS.textPrimary,
-  },
-  sidebarTools: {
-    paddingHorizontal: 14,
+  metaActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
-    paddingBottom: 16,
-  },
-  toolBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingVertical: 6,
-    paddingHorizontal: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: RADIUS.sm,
     ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
-  toolBtnText: {
-    fontSize: 12,
+  metaActionText: {
+    fontSize: 11.5,
     fontWeight: '500',
     color: COLORS.textSecondary,
   },
-  mainPane: {
-    flex: 1,
-    position: 'relative',
+  progressTrack: {
+    height: 2,
+    backgroundColor: COLORS.surfaceMuted,
   },
-  tabletBar: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+  progressFill: {
+    height: '100%',
+    backgroundColor: COLORS.primary,
   },
-  tabletScroll: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    gap: 6,
-  },
-  tabletChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  tabletChipActive: {
-    backgroundColor: COLORS.primarySoft,
-    borderColor: COLORS.primary,
-  },
-  tabletChipText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: COLORS.textSecondary,
-  },
-  contextStrip: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+  scrollContent: {
     paddingHorizontal: 20,
-    paddingVertical: 8,
-  },
-  contextInner: {
+    paddingTop: 18,
+    paddingBottom: 92,
     maxWidth: 960,
     width: '100%',
     alignSelf: 'center',
+  },
+  contextBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 10,
+    marginBottom: 10,
   },
-  contextIdentity: {
+  contextLeft: {
     flexDirection: 'row',
     alignItems: 'baseline',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 10,
     flex: 1,
     minWidth: 200,
   },
   contextName: {
-    fontSize: 14,
+    fontSize: 18,
     fontWeight: '700',
     color: COLORS.textPrimary,
+    letterSpacing: -0.3,
   },
   contextMeta: {
-    fontSize: 12,
+    fontSize: 12.5,
     color: COLORS.textMuted,
   },
-  contextBadges: {
+  contextRight: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 6,
   },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 90,
-    maxWidth: 1000,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  tabletPresetRow: {
+  protocolRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 12,
+    gap: 6,
+    marginBottom: 14,
   },
-  tabletPresetLabel: {
-    fontSize: 11,
+  protocolLabel: {
+    fontSize: 11.5,
     fontWeight: '600',
     color: COLORS.textMuted,
-    textTransform: 'uppercase',
+    marginRight: 2,
   },
-  tabletResetLink: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.textMuted,
+  protocolChip: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: '#FFFFFF',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  protocolChipText: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
   },
   collapsibleBlock: {
     marginTop: 14,
@@ -1318,7 +1103,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 6,
+    marginTop: 8,
     marginBottom: 20,
   },
   guidedStepLabel: {
@@ -1338,7 +1123,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   bottomInner: {
-    maxWidth: 960,
+    maxWidth: 920,
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',

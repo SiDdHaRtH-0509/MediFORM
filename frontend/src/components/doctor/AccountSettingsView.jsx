@@ -314,17 +314,10 @@ export function AccountSettingsView({ onNavigate }) {
       >
         <View style={styles.settingRow}>
           <View style={styles.settingTextCol}>
-            <Text style={styles.settingLabel}>Sidebar layout</Text>
-            <Text style={styles.settingDesc}>Saved across sessions; never overrides default Homepage routing</Text>
+            <Text style={styles.settingLabel}>Sidebar behavior</Text>
+            <Text style={styles.settingDesc}>Auto-collapses to icons and smoothly expands on mouse hover</Text>
           </View>
-          <SegmentedPicker
-            options={[
-              { value: 'expanded', label: 'Expanded' },
-              { value: 'collapsed', label: 'Collapsed' },
-            ]}
-            value={sidebarCollapsed ? 'collapsed' : 'expanded'}
-            onChange={(v) => setSidebarCollapsed(v === 'collapsed')}
-          />
+          <Badge label="Auto-hover" variant="info" />
         </View>
 
         <View style={styles.settingRow}>
