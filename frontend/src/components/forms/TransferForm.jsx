@@ -730,12 +730,7 @@ export function TransferForm({ onTransferCreated, initialData }) {
                   variant="primary"
                 />
               ) : (
-                <Button
-                  title="Review & Create Secure Transfer"
-                  onPress={handleOpenReview}
-                  disabled={isSubmitting}
-                  variant="primary"
-                />
+                <Text style={styles.guidedStepLabel}>Use the button below to review & submit</Text>
               )}
             </View>
           </View>

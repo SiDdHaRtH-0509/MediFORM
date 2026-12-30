@@ -8,9 +8,6 @@ import { Sparkles, ShieldCheck, CheckSquare, Square } from 'lucide-react-native'
 
 export function ReviewAndSubmitSection({
   formData,
-  onReviewSubmit,
-  onSubmit,
-  isSubmitting,
   validationErrors = [],
   consentConfirmed = false,
   onToggleConsent,
@@ -22,11 +19,6 @@ export function ReviewAndSubmitSection({
   const conflicts = checkDrugAllergyConflicts(formData.alg || [], formData.med || []);
   const allergies = formData.alg || [];
   const hasRealAllergies = allergies.some((a) => a !== 'No Known Allergies');
-
-  const triggerPrimary = () => {
-    if (onReviewSubmit) onReviewSubmit();
-    else if (onSubmit) onSubmit();
-  };
 
   return (
     <Card
@@ -140,13 +132,6 @@ export function ReviewAndSubmitSection({
           <ShieldCheck size={14} color={COLORS.success} />
           <Text style={styles.securityText}>Zero-PHI QR + 6-digit PIN · Audit logged</Text>
         </View>
-        <Button
-          title={isSubmitting ? 'Creating Secure Transfer...' : 'Review & Create Secure Transfer'}
-          onPress={triggerPrimary}
-          disabled={isSubmitting}
-          variant="primary"
-          size="large"
-        />
       </View>
 
       <AIHandoverModal
