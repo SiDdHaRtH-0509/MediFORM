@@ -160,6 +160,85 @@ function handleOfflineMockFallback(endpoint, options = {}) {
     return { success: true, transfer: newTransfer };
   }
 
+  // Transfers: Recent 48h & Minimal Archive (>48h) — strict rolling window + 4-field minimization
+  if (endpoint.startsWith('/transfers/history/recent')) {
+    const cutoffMs = Date.now() - 48 * 60 * 60 * 1000;
+    const existingTransfers = JSON.parse(storage.getItem('mediform_transfers') || '[]');
+    const transfers = existingTransfers
+      .filter((t) => new Date(t.submittedAt || t.transferDateTime || 0).getTime() >= cutoffMs)
+      .sort((a, b) => new Date(b.submittedAt || b.transferDateTime || 0).getTime() - new Date(a.submittedAt || a.transferDateTime || 0).getTime())
+      .map((t) => ({
+        _id: t._id,
+        pid: t.pid,
+        nam: t.nam,
+        fh: t.fh,
+        th: t.th,
+        submittedAt: t.submittedAt || t.transferDateTime,
+        transferDateTime: t.transferDateTime || t.submittedAt,
+        status: t.status || 'IN_TRANSIT',
+        priority: t.priority || 'Routine',
+        issuerUsername: t.issuerUsername || '',
+        referringDoctor: t.referringDoctor || t.issuerUsername || '',
+        acknowledgementStatus: t.acknowledgementStatus || 'PENDING',
+        version: t.version || 1,
+        isCurrent: t.isCurrent !== false,
+        updatedAt: t.updatedAt || t.submittedAt
+      }));
+    return {
+      success: true,
+      windowHours: 48,
+      cutoffIso: new Date(cutoffMs).toISOString(),
+      count: transfers.length,
+      transfers
+    };
+  }
+
+  if (endpoint.startsWith('/transfers/history/archive')) {
+    const cutoffMs = Date.now() - 48 * 60 * 60 * 1000;
+    const queryStr = endpoint.includes('?') ? endpoint.split('?')[1] : '';
+    const params = new URLSearchParams(queryStr);
+    const q = (params.get('search') || '').trim().toLowerCase();
+    const sortDir = params.get('sort') === 'oldest' ? 1 : -1;
+    const existingTransfers = JSON.parse(storage.getItem('mediform_transfers') || '[]');
+    const summaries = existingTransfers
+      .filter((t) => new Date(t.submittedAt || t.transferDateTime || 0).getTime() < cutoffMs)
+      .filter((t) => {
+        if (!q) return true;
+        return (
+          (t.nam || '').toLowerCase().includes(q) ||
+          (t.fh || '').toLowerCase().includes(q) ||
+          (t.th || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => sortDir * (new Date(a.submittedAt || a.transferDateTime || 0).getTime() - new Date(b.submittedAt || b.transferDateTime || 0).getTime()))
+      .map((t) => ({
+        patientName: t.nam || 'Unknown',
+        fromHospital: t.fh || 'Unknown',
+        toHospital: t.th || 'Unknown',
+        transferredAt: new Date(t.submittedAt || t.transferDateTime).toISOString()
+      }));
+    return {
+      success: true,
+      windowHours: 48,
+      cutoffIso: new Date(cutoffMs).toISOString(),
+      count: summaries.length,
+      summaries
+    };
+  }
+
+  // Transfers: Single record lookup for offline demo mode
+  if (/^\/transfers\/[^/]+$/.test(endpoint) && method === 'GET') {
+    const targetId = endpoint.replace('/transfers/', '');
+    const existingTransfers = JSON.parse(storage.getItem('mediform_transfers') || '[]');
+    const found = existingTransfers.find((t) => t._id === targetId);
+    if (!found) {
+      const err = new Error('Transfer record not found.');
+      err.status = 404;
+      throw err;
+    }
+    return { success: true, transfer: found };
+  }
+
   // Transfers: History
   if (endpoint.startsWith('/transfers/history')) {
     const existingTransfers = JSON.parse(storage.getItem('mediform_transfers') || '[]');
@@ -982,6 +1061,8 @@ export const api = {
   recordScanEvent: (id) => request(`/transfers/${id}/scan-event`, { method: 'POST' }),
   getCurrentByPid: (pid) => request(`/transfers/pid/${pid}/current`),
   getPatientTimeline: (pid) => request(`/transfers/pid/${pid}/timeline`),
+  getRecentTransfers: () => request('/transfers/history/recent'),
+  getArchiveTransferSummaries: (params = '') => request(`/transfers/history/archive${params ? `?${params}` : ''}`),
   getDoctorIssuedHistory: () => request('/transfers/history/doctor-issued'),
   getRecipientScannedHistory: () => request('/transfers/history/recipient-scanned'),
 

@@ -37,7 +37,9 @@ router.use(authenticateToken);
 // Create Transfer (Doctor only)
 router.post('/', requireRole('doctor'), validateTransferPayload, transferController.createTransfer);
 
-// Specific History Endpoints
+// Specific History Endpoints (including rolling 48-hour access-minimized endpoints)
+router.get('/history/recent', requireRole('doctor'), transferController.getRecentTransfers);
+router.get('/history/archive', requireRole('doctor'), transferController.getArchiveTransferSummaries);
 router.get('/history/doctor-issued', requireRole('doctor'), transferController.getDoctorIssuedHistory);
 router.get('/history/recipient-scanned', requireRole('doctor'), transferController.getRecipientScannedHistory);
 

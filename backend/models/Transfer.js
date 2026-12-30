@@ -216,8 +216,11 @@ const transferSchema = new mongoose.Schema({
   timestamps: true
 });
 
-// Compound Indexes for fast history & timeline queries
+// Compound Indexes for fast history, 48-hour rolling window & timeline queries
 transferSchema.index({ pid: 1, isCurrent: 1 });
 transferSchema.index({ issuerUserId: 1, isCurrent: 1 });
+transferSchema.index({ issuerUserId: 1, submittedAt: -1 });
+transferSchema.index({ recipientUserIds: 1, submittedAt: -1 });
+transferSchema.index({ submittedAt: -1 });
 
 module.exports = mongoose.model('Transfer', transferSchema);

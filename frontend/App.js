@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, SafeAreaView, Image, Modal, Linking, useWindowDimensions, Platform } from 'react-native';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
+import { PreferencesProvider, usePreferences } from './src/contexts/PreferencesContext';
 import { Card, Button, Input, Badge } from './src/components/ui/Controls';
+import { Sidebar } from './src/components/ui/Sidebar';
+import { DoctorHomeView } from './src/components/doctor/DoctorHomeView';
 import { TransferForm } from './src/components/forms/TransferForm';
 import { EmergencyReceiverScreen } from './src/components/emergency/EmergencyReceiverScreen';
 import { SecureHandoffScreen } from './src/components/emergency/SecureHandoffScreen';
@@ -37,7 +40,8 @@ import {
   QrCode,
   Settings,
   LogOut,
-  ChevronDown
+  ChevronDown,
+  Menu
 } from 'lucide-react-native';
 
 function AuthScreen({ onSwitchToPatientView, onSwitchToHandoffView }) {
@@ -472,12 +476,33 @@ function AuthScreen({ onSwitchToPatientView, onSwitchToHandoffView }) {
   );
 }
 
+const PAGE_TITLES = {
+  home: 'Home',
+  new: 'New Transfer',
+  history: 'Old Transfers',
+  patients: 'Patients',
+  screenings: 'Screenings',
+  followups: 'Follow-ups',
+  notifications: 'Alerts',
+  monitoring: 'Risk Monitor',
+  profile: 'Profile',
+  settings: 'Settings',
+  verifier: 'Verifier',
+  plans: 'Plans & License',
+  timeline: 'Patient Timeline',
+  receiver: 'Active Handoff',
+};
+
 function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
   const { user, logout } = useAuth();
+  const { sidebarCollapsed, toggleSidebar, canvasBg, borderColor } = usePreferences();
   const { width } = useWindowDimensions();
-  const isCompactHeader = width < 1180;
+  const isMobile = width < 960;
 
-  const [activeTab, setActiveTab] = useState(initialHandoffUuid ? 'handoff' : 'new');
+  // Always default authenticated entry & refreshes to the dedicated Homepage ('home')
+  // unless opening an explicit secure handoff deep link.
+  const [activeTab, setActiveTab] = useState(initialHandoffUuid ? 'handoff' : 'home');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedTransfer, setSelectedTransfer] = useState(null);
   const [selectedQrAuth, setSelectedQrAuth] = useState(null);
   const [selectedPid, setSelectedPid] = useState('');
@@ -527,25 +552,9 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
 
   const navigateTo = (tab) => {
     setShowAccountMenu(false);
+    setMobileMenuOpen(false);
     setActiveTab(tab);
   };
-
-  const primaryNavItems = [
-    { key: 'new', label: 'New Transfer', Icon: FilePlus2 },
-    { key: 'history', label: 'Transfers', Icon: History },
-    { key: 'patients', label: 'Patients', Icon: Users },
-    { key: 'screenings', label: 'Screenings', Icon: Activity },
-    { key: 'followups', label: 'Follow-ups', Icon: CalendarClock },
-    { key: 'notifications', label: 'Alerts', Icon: Bell, count: unreadNotifs, countTone: 'critical' },
-    { key: 'monitoring', label: 'Risk Monitor', Icon: AlertTriangle, count: activeAlertsCount, countTone: 'warning' },
-  ];
-
-  const secondaryMenuItems = [
-    { key: 'profile', label: 'Profile', Icon: UserCheck },
-    { key: 'verifier', label: 'Verifier', Icon: ShieldCheck },
-    { key: 'plans', label: 'Plans & License', Icon: Crown },
-    { key: 'settings', label: 'Account settings', Icon: Settings },
-  ];
 
   const verificationStatus = user?.verificationStatus || 'UNVERIFIED';
   const verifDotColor =
@@ -554,7 +563,13 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
     verificationStatus === 'PENDING' || verificationStatus === 'RESUBMISSION_REQUIRED' ? COLORS.warning :
     COLORS.textMuted;
 
-  const isSecondaryActive = secondaryMenuItems.some((item) => item.key === activeTab);
+  const verifLabel =
+    verificationStatus === 'VERIFIED' ? 'Verified' :
+    verificationStatus === 'PENDING' ? 'Pending' :
+    verificationStatus === 'RESUBMISSION_REQUIRED' ? 'Resubmit' :
+    verificationStatus === 'REJECTED' ? 'Rejected' :
+    'Unverified';
+
   const doctorDisplayName = user?.name || user?.username || 'Clinician';
   const initials = doctorDisplayName
     .replace(/^Dr\.?\s+/i, '')
@@ -564,126 +579,252 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
     .join('')
     .toUpperCase() || 'DR';
 
-  const renderPrimaryNav = () => (
-    <View style={isCompactHeader ? styles.subNavInner : styles.inlineNav}>
-      {primaryNavItems.map(({ key, label, Icon, count, countTone }) => {
-        const active = activeTab === key;
-        return (
-          <TouchableOpacity
-            key={key}
-            onPress={() => navigateTo(key)}
-            style={[styles.navLink, active && styles.navLinkActive]}
-          >
-            <Icon
-              size={14}
-              color={active ? COLORS.primary : COLORS.textMuted}
-              style={{ marginRight: 5 }}
-            />
-            <Text style={[styles.navLinkText, active && styles.navLinkTextActive]} numberOfLines={1}>
-              {label}
-            </Text>
-            {count > 0 && (
-              <View
-                style={[
-                  styles.navCount,
-                  countTone === 'warning' ? styles.navCountWarning : styles.navCountCritical,
-                ]}
-              >
-                <Text style={styles.navCountText}>{count}</Text>
-              </View>
-            )}
-            {active && <View style={styles.navUnderline} />}
-          </TouchableOpacity>
-        );
-      })}
-      {selectedTransfer && (
-        <TouchableOpacity
-          onPress={() => navigateTo('receiver')}
-          style={[styles.navLink, activeTab === 'receiver' && styles.navLinkActive]}
-        >
-          <View style={[styles.liveDot, { backgroundColor: COLORS.critical }]} />
-          <Text
-            style={[
-              styles.navLinkText,
-              { color: COLORS.critical, fontWeight: '600' },
-            ]}
-            numberOfLines={1}
-          >
-            Active Handoff
-          </Text>
-          {activeTab === 'receiver' && <View style={[styles.navUnderline, { backgroundColor: COLORS.critical }]} />}
-        </TouchableOpacity>
-      )}
-    </View>
-  );
+  const secondaryMenuItems = [
+    { key: 'profile', label: 'Profile', Icon: UserCheck },
+    { key: 'verifier', label: 'Verifier', Icon: ShieldCheck },
+    { key: 'plans', label: 'Plans & License', Icon: Crown },
+    { key: 'settings', label: 'Settings', Icon: Settings },
+  ];
 
   return (
-    <SafeAreaView style={styles.dashboardContainer}>
-      {/* Compact Global Clinical Header */}
-      <View style={styles.topBar}>
-        <View style={styles.brandCluster}>
-          <TouchableOpacity
-            onPress={() => navigateTo('new')}
-            style={{ flexDirection: 'row', alignItems: 'center' }}
-          >
-            <Image
-              source={require('./assets/logo.png')}
-              style={{ width: 28, height: 28, resizeMode: 'contain', marginRight: 8 }}
-            />
-            <View>
-              <Text style={styles.logoText}>MediFORM</Text>
-              <Text style={styles.orgText} numberOfLines={1}>
-                {user?.hospitalName || 'Clinical Network'}
-              </Text>
+    <SafeAreaView style={[styles.dashboardContainer, { backgroundColor: canvasBg }]}>
+      <View style={styles.shellRow}>
+        {/* Responsive Expandable/Collapsible Sidebar (Desktop) & Drawer (Mobile) */}
+        <Sidebar
+          isMobile={isMobile}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          activeTab={activeTab}
+          onNavigate={navigateTo}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={toggleSidebar}
+          onLogout={logout}
+          unreadNotifs={unreadNotifs}
+          activeAlertsCount={activeAlertsCount}
+          hasActiveHandoff={Boolean(selectedTransfer)}
+          borderColor={borderColor}
+        />
+
+        {/* Main Column */}
+        <View style={styles.shellMain}>
+          {/* Compact Top Header */}
+          <View style={[styles.topBar, { borderBottomColor: borderColor }]}>
+            <View style={styles.headerLeft}>
+              {isMobile && (
+                <TouchableOpacity
+                  onPress={() => setMobileMenuOpen(true)}
+                  style={styles.menuToggleBtn}
+                  accessibilityLabel="Open navigation menu"
+                >
+                  <Menu size={20} color={COLORS.textPrimary} />
+                </TouchableOpacity>
+              )}
+              {isMobile && (
+                <TouchableOpacity
+                  onPress={() => navigateTo('home')}
+                  style={{ flexDirection: 'row', alignItems: 'center', marginRight: 10 }}
+                >
+                  <Image
+                    source={require('./assets/logo.png')}
+                    style={{ width: 24, height: 24, resizeMode: 'contain', marginRight: 6 }}
+                  />
+                  <Text style={styles.logoText}>MediFORM</Text>
+                </TouchableOpacity>
+              )}
+              {!isMobile && (
+                <Text style={styles.pageCrumb}>{PAGE_TITLES[activeTab] || 'Home'}</Text>
+              )}
             </View>
-          </TouchableOpacity>
-        </View>
 
-        {/* Inline primary nav on wide desktop (1366px / 1920px) */}
-        {!isCompactHeader && renderPrimaryNav()}
+            <View style={styles.navActions}>
+              <TouchableOpacity
+                onPress={() => setShowQRScanModal(true)}
+                style={styles.scanBtn}
+                accessibilityLabel="Scan QR"
+              >
+                <QrCode size={14} color={COLORS.primary} />
+                {width >= 480 && <Text style={styles.scanBtnText}>Scan QR</Text>}
+              </TouchableOpacity>
 
-        {/* Right Utility Actions & Doctor Identity Dropdown Trigger */}
-        <View style={styles.navActions}>
-          <TouchableOpacity
-            onPress={() => setShowQRScanModal(true)}
-            style={styles.scanBtn}
-          >
-            <QrCode size={14} color={COLORS.primary} />
-            <Text style={styles.scanBtnText}>Scan QR</Text>
-          </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => navigateTo('notifications')}
+                style={styles.bellBtn}
+                accessibilityLabel="Notifications"
+              >
+                <Bell size={16} color={COLORS.textSecondary} />
+                {unreadNotifs > 0 && (
+                  <View style={styles.bellBadge}>
+                    <Text style={styles.bellBadgeText}>{unreadNotifs > 9 ? '9+' : unreadNotifs}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
 
-          <View style={styles.headerDivider} />
+              <View style={[styles.headerDivider, { backgroundColor: borderColor }]} />
 
-          <TouchableOpacity
-            onPress={() => setShowAccountMenu(!showAccountMenu)}
-            style={[styles.accountTrigger, (showAccountMenu || isSecondaryActive) && styles.accountTriggerActive]}
-          >
-            <View style={styles.avatarCircle}>
-              <Text style={styles.avatarText}>{initials}</Text>
-              <View style={[styles.verifDot, { backgroundColor: verifDotColor }]} />
+              <TouchableOpacity
+                onPress={() => setShowAccountMenu(!showAccountMenu)}
+                style={[styles.accountTrigger, showAccountMenu && styles.accountTriggerActive]}
+              >
+                <View style={styles.avatarCircle}>
+                  <Text style={styles.avatarText}>{initials}</Text>
+                  <View style={[styles.verifDot, { backgroundColor: verifDotColor }]} />
+                </View>
+                {width >= 680 && (
+                  <View style={{ marginRight: 2, maxWidth: 160 }}>
+                    <Text style={styles.doctorNameText} numberOfLines={1}>
+                      {doctorDisplayName}
+                    </Text>
+                    <Text style={styles.doctorVerifText} numberOfLines={1}>
+                      {verifLabel}
+                    </Text>
+                  </View>
+                )}
+                <ChevronDown size={14} color={COLORS.textMuted} />
+              </TouchableOpacity>
             </View>
-            {width >= 600 && (
-              <View style={{ marginRight: 4, maxWidth: 140 }}>
-                <Text style={styles.doctorNameText} numberOfLines={1}>
-                  {doctorDisplayName}
-                </Text>
-              </View>
+          </View>
+
+          {/* Main Content Area */}
+          <View style={{ flex: 1 }}>
+            {activeTab === 'home' && (
+              <DoctorHomeView onNavigate={navigateTo} />
             )}
-            <ChevronDown size={14} color={COLORS.textMuted} />
-          </TouchableOpacity>
+
+            {activeTab === 'new' && (
+              <TransferForm
+                key={transferPrefill ? transferPrefill._prefillKey : 'default'}
+                initialData={transferPrefill || undefined}
+                onTransferCreated={handleTransferCreated}
+              />
+            )}
+
+            {activeTab === 'patients' && (
+              <PatientsDirectoryView
+                onViewTimeline={(pid) => {
+                  setSelectedPid(pid);
+                  setActiveTab('timeline');
+                }}
+                onSelectTransfer={(tr) => {
+                  setSelectedTransfer(tr);
+                  setSelectedQrAuth(null);
+                  setActiveTab('receiver');
+                }}
+                onNewTransferForPatient={(p) => {
+                  const latest = p.latestTransfer || {};
+                  setTransferPrefill({
+                    _prefillKey: `${p.pid}-${Date.now()}`,
+                    pid: p.pid,
+                    nam: p.nam,
+                    age: p.age ? String(p.age) : '',
+                    gender: p.gender || 'Male',
+                    bg: p.bg || 'O+',
+                    contactNumber: p.contactNumber || '',
+                    emergencyContact: latest.emergencyContact || '',
+                    fh: user?.hospitalName || latest.fh || '',
+                    th: '',
+                    rt: '',
+                    priority: 'Emergency',
+                    referringDoctor: user?.name || user?.username || '',
+                    receivingDepartment: latest.receivingDepartment || 'ICU',
+                    pd: '',
+                    secondaryDiagnosis: '',
+                    currentCondition: '',
+                    sum: '',
+                    alg: p.allergies && p.allergies.length > 0 ? p.allergies : ['No Known Allergies'],
+                    noKnownAllergies: !(p.allergies && p.allergies.length > 0 && !p.allergies.includes('No Known Allergies')),
+                    med: [],
+                    vit: { hr: null, bp: '', rr: null, spo2: null, temp: null, gcs: null, glucose: null },
+                    pi: [],
+                    otherDetails: [],
+                    emsDispatch: {
+                      ambulanceId: '',
+                      ambulanceCrewName: '',
+                      ambulancePhone: '',
+                      referringHospitalPhone: user?.phone || '',
+                      receivingHospitalPhone: '',
+                      dispatchStatus: 'DISPATCHED',
+                      currentLocation: { lat: null, lng: null, address: '', landmark: '', speedKmh: 0 },
+                      etaMinutes: null,
+                    },
+                  });
+                  setActiveTab('new');
+                }}
+              />
+            )}
+
+            {activeTab === 'notifications' && (
+              <DoctorNotificationsView
+                onUnreadChanged={(cnt) => setUnreadNotifs(cnt)}
+                onOpenHandoffUuid={(uuid) => {
+                  if (onOpenHandoffUuid) onOpenHandoffUuid(uuid);
+                }}
+              />
+            )}
+
+            {activeTab === 'plans' && <SubscriptionPlansView />}
+
+            {activeTab === 'screenings' && (
+              <ScreeningReferralView
+                onShowQR={handleShowQR}
+                onSelectTransfer={(tr) => {
+                  setSelectedTransfer(tr);
+                  setSelectedQrAuth(null);
+                  setActiveTab('receiver');
+                }}
+              />
+            )}
+
+            {activeTab === 'followups' && <DoctorFollowUpView />}
+
+            {activeTab === 'monitoring' && <DoctorMonitoringView />}
+
+            {activeTab === 'history' && (
+              <TransferHistoryView
+                onSelectTransfer={(tr) => {
+                  setSelectedTransfer(tr);
+                  setSelectedQrAuth(null);
+                  setActiveTab('receiver');
+                }}
+                onViewTimeline={(pid) => {
+                  setSelectedPid(pid);
+                  setActiveTab('timeline');
+                }}
+                onShowQR={handleShowQR}
+              />
+            )}
+
+            {activeTab === 'profile' && <DoctorProfileView onProfileUpdated={() => {}} />}
+
+            {activeTab === 'settings' && <AccountSettingsView onNavigate={navigateTo} />}
+
+            {activeTab === 'verifier' && <InstitutionalVerifierView />}
+
+            {activeTab === 'timeline' && (
+              <PatientTimelineView
+                pid={selectedPid || (selectedTransfer ? selectedTransfer.pid : 'PAT-2026')}
+                onSelectVersion={(ver) => {
+                  setSelectedTransfer(ver);
+                  setSelectedQrAuth(null);
+                  setActiveTab('receiver');
+                }}
+                onBack={() => setActiveTab('history')}
+              />
+            )}
+
+            {activeTab === 'receiver' && selectedTransfer && (
+              <EmergencyReceiverScreen
+                transfer={selectedTransfer}
+                qrAuth={selectedQrAuth}
+                onAcknowledgeComplete={(updated) => setSelectedTransfer(updated)}
+                onShowQR={handleShowQR}
+                onClose={() => setActiveTab('history')}
+              />
+            )}
+          </View>
         </View>
       </View>
 
-      {/* Secondary-width compact underline tab row for tablet (< 1180px) */}
-      {isCompactHeader && (
-        <View style={styles.subNavWrapper}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.subNavScroll}>
-            {renderPrimaryNav()}
-          </ScrollView>
-        </View>
-      )}
-
-      {/* Secondary Navigation Menu Modal (cross-platform web/native clean dropdown) */}
+      {/* Account Dropdown Menu */}
       {showAccountMenu && (
         <Modal
           visible={showAccountMenu}
@@ -703,7 +844,7 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
                 <View style={styles.dropdownMetaRow}>
                   <View style={[styles.statusDotInline, { backgroundColor: verifDotColor }]} />
                   <Text style={styles.dropdownOrg} numberOfLines={1}>
-                    {verificationStatus === 'VERIFIED' ? 'Verified' : verificationStatus.replace(/_/g, ' ')} · {user?.hospitalName || 'Hospital'}
+                    {verifLabel} · {user?.hospitalName || 'Hospital'}
                   </Text>
                 </View>
               </View>
@@ -742,152 +883,6 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
           </TouchableOpacity>
         </Modal>
       )}
-
-      {/* Main Content Area */}
-      <View style={{ flex: 1 }}>
-        {activeTab === 'new' && (
-          <TransferForm
-            key={transferPrefill ? transferPrefill._prefillKey : 'default'}
-            initialData={transferPrefill || undefined}
-            onTransferCreated={handleTransferCreated}
-          />
-        )}
-
-        {activeTab === 'patients' && (
-          <PatientsDirectoryView
-            onViewTimeline={(pid) => {
-              setSelectedPid(pid);
-              setActiveTab('timeline');
-            }}
-            onSelectTransfer={(tr) => {
-              setSelectedTransfer(tr);
-              setSelectedQrAuth(null);
-              setActiveTab('receiver');
-            }}
-            onNewTransferForPatient={(p) => {
-              const latest = p.latestTransfer || {};
-              setTransferPrefill({
-                _prefillKey: `${p.pid}-${Date.now()}`,
-                pid: p.pid,
-                nam: p.nam,
-                age: p.age ? String(p.age) : '',
-                gender: p.gender || 'Male',
-                bg: p.bg || 'O+',
-                contactNumber: p.contactNumber || '',
-                emergencyContact: latest.emergencyContact || '',
-                fh: user?.hospitalName || latest.fh || '',
-                th: '',
-                rt: '',
-                priority: 'Emergency',
-                referringDoctor: user?.name || user?.username || '',
-                receivingDepartment: latest.receivingDepartment || 'ICU',
-                pd: '',
-                secondaryDiagnosis: '',
-                currentCondition: '',
-                sum: '',
-                alg: p.allergies && p.allergies.length > 0 ? p.allergies : ['No Known Allergies'],
-                noKnownAllergies: !(p.allergies && p.allergies.length > 0 && !p.allergies.includes('No Known Allergies')),
-                med: [],
-                vit: { hr: null, bp: '', rr: null, spo2: null, temp: null, gcs: null, glucose: null },
-                pi: [],
-                otherDetails: [],
-                emsDispatch: {
-                  ambulanceId: '',
-                  ambulanceCrewName: '',
-                  ambulancePhone: '',
-                  referringHospitalPhone: user?.phone || '',
-                  receivingHospitalPhone: '',
-                  dispatchStatus: 'DISPATCHED',
-                  currentLocation: { lat: null, lng: null, address: '', landmark: '', speedKmh: 0 },
-                  etaMinutes: null,
-                },
-              });
-              setActiveTab('new');
-            }}
-          />
-        )}
-
-        {activeTab === 'notifications' && (
-          <DoctorNotificationsView
-            onUnreadChanged={(cnt) => setUnreadNotifs(cnt)}
-            onOpenHandoffUuid={(uuid) => {
-              if (onOpenHandoffUuid) onOpenHandoffUuid(uuid);
-            }}
-          />
-        )}
-
-        {activeTab === 'plans' && (
-          <SubscriptionPlansView />
-        )}
-
-        {activeTab === 'screenings' && (
-          <ScreeningReferralView
-            onShowQR={handleShowQR}
-            onSelectTransfer={(tr) => {
-              setSelectedTransfer(tr);
-              setSelectedQrAuth(null);
-              setActiveTab('receiver');
-            }}
-          />
-        )}
-
-        {activeTab === 'followups' && (
-          <DoctorFollowUpView />
-        )}
-
-        {activeTab === 'monitoring' && (
-          <DoctorMonitoringView />
-        )}
-
-        {activeTab === 'history' && (
-          <TransferHistoryView
-            onSelectTransfer={(tr) => {
-              setSelectedTransfer(tr);
-              setSelectedQrAuth(null);
-              setActiveTab('receiver');
-            }}
-            onViewTimeline={(pid) => {
-              setSelectedPid(pid);
-              setActiveTab('timeline');
-            }}
-            onShowQR={handleShowQR}
-          />
-        )}
-
-        {activeTab === 'profile' && (
-          <DoctorProfileView onProfileUpdated={() => {}} />
-        )}
-
-        {activeTab === 'settings' && (
-          <AccountSettingsView onNavigate={navigateTo} />
-        )}
-
-        {activeTab === 'verifier' && (
-          <InstitutionalVerifierView />
-        )}
-
-        {activeTab === 'timeline' && (
-          <PatientTimelineView
-            pid={selectedPid || (selectedTransfer ? selectedTransfer.pid : 'PAT-2026')}
-            onSelectVersion={(ver) => {
-              setSelectedTransfer(ver);
-              setSelectedQrAuth(null);
-              setActiveTab('receiver');
-            }}
-            onBack={() => setActiveTab('history')}
-          />
-        )}
-
-        {activeTab === 'receiver' && selectedTransfer && (
-          <EmergencyReceiverScreen
-            transfer={selectedTransfer}
-            qrAuth={selectedQrAuth}
-            onAcknowledgeComplete={(updated) => setSelectedTransfer(updated)}
-            onShowQR={handleShowQR}
-            onClose={() => setActiveTab('history')}
-          />
-        )}
-      </View>
 
       {/* QR Modals */}
       <QRGeneratorModal
@@ -1015,7 +1010,9 @@ function MainApp() {
 export default function App() {
   return (
     <AuthProvider>
-      <MainApp />
+      <PreferencesProvider>
+        <MainApp />
+      </PreferencesProvider>
     </AuthProvider>
   );
 }
@@ -1227,6 +1224,61 @@ const styles = StyleSheet.create({
   dashboardContainer: {
     flex: 1,
     backgroundColor: COLORS.background,
+  },
+  shellRow: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  shellMain: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  menuToggleBtn: {
+    padding: 6,
+    marginRight: 6,
+    borderRadius: RADIUS.sm,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  pageCrumb: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.2,
+  },
+  bellBtn: {
+    position: 'relative',
+    width: 32,
+    height: 32,
+    borderRadius: RADIUS.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: COLORS.critical,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  bellBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '700',
+  },
+  doctorVerifText: {
+    fontSize: 10,
+    color: COLORS.textMuted,
+    fontWeight: '500',
   },
   topBar: {
     flexDirection: 'row',

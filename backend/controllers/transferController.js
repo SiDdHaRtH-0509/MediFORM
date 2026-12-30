@@ -693,6 +693,123 @@ exports.getPatientTimeline = async (req, res) => {
   }
 };
 
+const ROLLING_RECENT_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+function getRolling48HourCutoff(nowMs = Date.now()) {
+  return new Date(nowMs - ROLLING_RECENT_WINDOW_MS);
+}
+
+function escapeRegex(value = '') {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Recent Transfers (Rolling Last 48 Hours) — authorized operational view only
+exports.getRecentTransfers = async (req, res) => {
+  try {
+    const cutoff = getRolling48HourCutoff();
+    const userId = req.user.userId;
+
+    const transfers = await Transfer.find({
+      $or: [
+        { issuerUserId: userId },
+        { recipientUserIds: userId }
+      ],
+      submittedAt: { $gte: cutoff }
+    })
+      .select('_id pid nam fh th submittedAt transferDateTime status priority issuerUsername referringDoctor acknowledgementStatus version isCurrent updatedAt')
+      .sort({ submittedAt: -1 })
+      .lean();
+
+    await AuditLog.create({
+      action: 'VIEW_RECENT_TRANSFERS',
+      actorId: userId,
+      actorRole: req.user.role,
+      details: { count: transfers.length, windowHours: 48, cutoffIso: cutoff.toISOString() }
+    });
+
+    return res.status(200).json({
+      success: true,
+      windowHours: 48,
+      cutoffIso: cutoff.toISOString(),
+      count: transfers.length,
+      transfers
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      error: { code: 'SERVER_ERROR', message: error.message }
+    });
+  }
+};
+
+// Historical Transfer Summaries (Older than Rolling 48 Hours) — STRICT 4-field projection
+// Exposes ONLY: patientName, fromHospital, toHospital, transferredAt (ISO date/time)
+// Never exposes clinical notes, diagnosis, medications, vitals, labs, treatment, or identifiers.
+exports.getArchiveTransferSummaries = async (req, res) => {
+  try {
+    const cutoff = getRolling48HourCutoff();
+    const userId = req.user.userId;
+    const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+    const sortDir = req.query.sort === 'oldest' ? 1 : -1;
+
+    const filter = {
+      $and: [
+        {
+          $or: [
+            { issuerUserId: userId },
+            { recipientUserIds: userId }
+          ]
+        },
+        { submittedAt: { $lt: cutoff } }
+      ]
+    };
+
+    // Search strictly across permitted non-clinical summary fields only (never diagnosis/notes/meds/pid)
+    if (rawSearch) {
+      const rx = new RegExp(escapeRegex(rawSearch), 'i');
+      filter.$and.push({
+        $or: [
+          { nam: rx },
+          { fh: rx },
+          { th: rx }
+        ]
+      });
+    }
+
+    const docs = await Transfer.find(filter)
+      .select('nam fh th submittedAt transferDateTime -_id')
+      .sort({ submittedAt: sortDir })
+      .lean();
+
+    const summaries = docs.map((d) => ({
+      patientName: d.nam || 'Unknown',
+      fromHospital: d.fh || 'Unknown',
+      toHospital: d.th || 'Unknown',
+      transferredAt: new Date(d.submittedAt || d.transferDateTime).toISOString()
+    }));
+
+    await AuditLog.create({
+      action: 'VIEW_TRANSFER_HISTORY_SUMMARY',
+      actorId: userId,
+      actorRole: req.user.role,
+      details: { count: summaries.length, windowHours: 48, cutoffIso: cutoff.toISOString(), hasSearch: Boolean(rawSearch) }
+    });
+
+    return res.status(200).json({
+      success: true,
+      windowHours: 48,
+      cutoffIso: cutoff.toISOString(),
+      count: summaries.length,
+      summaries
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      error: { code: 'SERVER_ERROR', message: error.message }
+    });
+  }
+};
+
 // Doctor Issued History
 exports.getDoctorIssuedHistory = async (req, res) => {
   try {

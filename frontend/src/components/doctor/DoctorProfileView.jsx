@@ -193,7 +193,7 @@ export function DoctorProfileView({ onProfileUpdated }) {
   const verifDetails = profile.verificationDetails;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
+    <ScrollView style={[styles.container, { backgroundColor: COLORS.background }]} contentContainerStyle={{ paddingBottom: 40, maxWidth: 960, width: '100%', alignSelf: 'center' }}>
       {/* Header Banner */}
       <Card style={styles.headerCard}>
         <View style={styles.headerRow}>
