@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image, ScrollView, Modal, Platform } from 'react-native';
 import { COLORS, RADIUS } from '../../constants/theme';
 import {
+  Home,
   Users,
   Activity,
   CalendarClock,
@@ -84,7 +85,8 @@ function SidebarList({
   onCloseDrawer,
   borderColor = COLORS.border,
 }) {
-  const clinicalGroup = [
+  const navItems = [
+    { key: 'home', label: 'Home', icon: Home },
     { key: 'patients', label: 'Patients', icon: Users },
     { key: 'screenings', label: 'Screenings', icon: Activity },
     { key: 'followups', label: 'Follow-ups', icon: CalendarClock },
@@ -119,7 +121,7 @@ function SidebarList({
           {(expanded || isDrawer) && (
             <View style={{ marginLeft: 10 }}>
               <Text style={styles.brandName} numberOfLines={1}>MediFORM</Text>
-              <Text style={styles.brandSub} numberOfLines={1}>Home</Text>
+              <Text style={styles.brandSub} numberOfLines={1}>Clinical Handoff</Text>
             </View>
           )}
         </TouchableOpacity>
@@ -130,11 +132,21 @@ function SidebarList({
         )}
       </View>
 
-      {/* Only Clinical Tools (Workspace & Administration removed — already on Home / account menu) */}
+      {/* Home + Clinical Tools */}
       <ScrollView style={styles.scrollArea} showsVerticalScrollIndicator={false}>
         <View style={styles.group}>
+          <SidebarItem
+            icon={navItems[0].icon}
+            label={navItems[0].label}
+            active={activeTab === navItems[0].key}
+            expanded={expanded || isDrawer}
+            onPress={() => handleSelect(navItems[0].key)}
+          />
+
+          <View style={[styles.groupDivider, { backgroundColor: borderColor }]} />
+
           {(expanded || isDrawer) && <Text style={styles.groupLabel}>Clinical Tools</Text>}
-          {clinicalGroup.map((item) => (
+          {navItems.slice(1).map((item) => (
             <SidebarItem
               key={item.key}
               icon={item.icon}
@@ -310,6 +322,11 @@ const styles = StyleSheet.create({
   group: {
     paddingHorizontal: 8,
     gap: 4,
+  },
+  groupDivider: {
+    height: 1,
+    marginVertical: 8,
+    marginHorizontal: 8,
   },
   groupLabel: {
     fontSize: 10.5,

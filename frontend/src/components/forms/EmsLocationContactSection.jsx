@@ -105,7 +105,7 @@ export function EmsLocationContactSection({ formData, onChange }) {
           <Text style={styles.fieldLabel}>Transit status</Text>
           <View style={styles.chipRow}>
             {DISPATCH_STATUSES.map((st) => {
-              const selected = (ems.dispatchStatus || 'DISPATCHED') === st.value;
+              const selected = ems.dispatchStatus === st.value;
               const isCrit = st.value === 'CRITICAL_DIVERT';
               return (
                 <TouchableOpacity

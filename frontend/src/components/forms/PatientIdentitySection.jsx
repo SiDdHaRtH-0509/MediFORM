@@ -63,7 +63,7 @@ export function PatientIdentitySection({ formData, onChange }) {
           <Text style={styles.fieldLabel}>Sex / Gender</Text>
           <View style={styles.segmentedRow}>
             {GENDERS.map((g) => {
-              const selected = (formData.gender || 'Male') === g;
+              const selected = formData.gender === g;
               return (
                 <TouchableOpacity
                   key={g}

@@ -73,7 +73,7 @@ export function ReviewAndSubmitSection({
             {formData.fh || 'Origin'} → {formData.th || 'Destination'}
           </Text>
           <Text style={styles.blockMeta}>
-            {formData.priority || 'Emergency'} · {formData.receivingDepartment || 'ICU'}
+            {formData.priority || 'Priority not set'} · {formData.receivingDepartment || 'Department not set'}
           </Text>
         </View>
 

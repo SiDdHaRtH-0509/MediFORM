@@ -554,9 +554,10 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
     setShowAccountMenu(false);
     setMobileMenuOpen(false);
     if (tab === 'new') {
-      // Close any open overlays/modals when opening the transfer form for distraction-free focus
+      // Close any open overlays/modals and clear any stale prefill when opening a blank transfer form
       setShowQRScanModal(false);
       setShowQRGenModal(false);
+      setTransferPrefill(null);
     }
     setActiveTab(tab);
   };
@@ -702,7 +703,7 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
 
             {activeTab === 'new' && (
               <TransferForm
-                key={transferPrefill ? transferPrefill._prefillKey : 'default'}
+                key={transferPrefill ? transferPrefill._prefillKey : 'blank-transfer'}
                 initialData={transferPrefill || undefined}
                 onTransferCreated={handleTransferCreated}
               />

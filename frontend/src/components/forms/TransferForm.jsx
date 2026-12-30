@@ -51,26 +51,26 @@ const generateUUID = () => {
   return Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 10);
 };
 
-const getInitialFormData = (user) => ({
+const getInitialFormData = () => ({
   pid: '',
   nam: '',
   age: '',
-  gender: 'Male',
-  bg: 'O+',
+  gender: '',
+  bg: '',
   contactNumber: '',
   emergencyContact: '',
-  fh: user?.hospitalName || '',
+  fh: '',
   th: '',
   rt: '',
-  priority: 'Emergency',
-  referringDoctor: user?.name || user?.username || '',
-  receivingDepartment: 'ICU',
+  priority: '',
+  referringDoctor: '',
+  receivingDepartment: '',
   pd: '',
   secondaryDiagnosis: '',
   currentCondition: '',
   sum: '',
-  alg: ['No Known Allergies'],
-  noKnownAllergies: true,
+  alg: [],
+  noKnownAllergies: false,
   med: [],
   vit: { hr: null, bp: '', rr: null, spo2: null, temp: null, gcs: null, glucose: null },
   pi: [],
@@ -79,9 +79,9 @@ const getInitialFormData = (user) => ({
     ambulanceId: '',
     ambulanceCrewName: '',
     ambulancePhone: '',
-    referringHospitalPhone: user?.phone || '',
+    referringHospitalPhone: '',
     receivingHospitalPhone: '',
-    dispatchStatus: 'DISPATCHED',
+    dispatchStatus: '',
     currentLocation: { lat: null, lng: null, address: '', landmark: '', speedKmh: 0 },
     etaMinutes: null,
   },
@@ -165,22 +165,45 @@ const SECTIONS = [
   { key: 'sec_8', num: '8', short: 'Review', required: false },
 ];
 
+function hasMeaningfulDraftData(d) {
+  if (!d || typeof d !== 'object') return false;
+  return Boolean(
+    (d.nam && d.nam.trim()) ||
+    (d.pid && d.pid.trim()) ||
+    (d.th && d.th.trim()) ||
+    (d.pd && d.pd.trim()) ||
+    (d.sum && d.sum.trim()) ||
+    (Array.isArray(d.med) && d.med.length > 0) ||
+    (Array.isArray(d.pi) && d.pi.length > 0) ||
+    (Array.isArray(d.otherDetails) && d.otherDetails.length > 0)
+  );
+}
+
 export function TransferForm({ onTransferCreated, initialData }) {
   const { user } = useAuth();
   const scrollViewRef = useRef(null);
   const sectionYPositions = useRef({});
   const idempotencyKeyRef = useRef(generateUUID());
+  const isDirtyRef = useRef(false);
 
+  // Always start with a completely blank form so clinicians enter everything manually.
+  // Never silently auto-fill sections from stale browser drafts.
   const [formData, setFormData] = useState(() => {
-    if (initialData) return initialData;
-    const saved = storage.getItem(DRAFT_STORAGE_KEY);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        return { ...getInitialFormData(user), ...parsed };
-      } catch {}
+    if (initialData) return { ...getInitialFormData(), ...initialData };
+    return getInitialFormData();
+  });
+
+  // Check if an older draft exists so the doctor can explicitly choose Restore or Discard
+  const [availableDraft, setAvailableDraft] = useState(() => {
+    if (initialData) return null;
+    try {
+      const saved = storage.getItem(DRAFT_STORAGE_KEY);
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      return hasMeaningfulDraftData(parsed) ? parsed : null;
+    } catch {
+      return null;
     }
-    return getInitialFormData(user);
   });
 
   const [viewMode, setViewMode] = useState('folio'); // 'folio' | 'guided'
@@ -196,20 +219,10 @@ export function TransferForm({ onTransferCreated, initialData }) {
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState(null);
 
+  // Only persist draft to storage after the doctor actually enters or modifies something
   useEffect(() => {
-    if (!user) return;
-    setFormData((prev) => ({
-      ...prev,
-      fh: prev.fh || user.hospitalName || '',
-      referringDoctor: prev.referringDoctor || user.name || user.username || '',
-      emsDispatch: {
-        ...(prev.emsDispatch || {}),
-        referringHospitalPhone: prev.emsDispatch?.referringHospitalPhone || user.phone || '',
-      },
-    }));
-  }, [user]);
-
-  useEffect(() => {
+    if (!isDirtyRef.current) return;
+    if (!hasMeaningfulDraftData(formData)) return;
     const timer = setTimeout(() => {
       storage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(formData));
       setDraftSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -218,12 +231,14 @@ export function TransferForm({ onTransferCreated, initialData }) {
   }, [formData]);
 
   const handleFieldChange = (field, val) => {
+    isDirtyRef.current = true;
     setFormData((prev) => ({ ...prev, [field]: val }));
     setValidationErrors([]);
     setApiErrorMsg(null);
   };
 
   const applyClinicalTemplate = (tpl) => {
+    isDirtyRef.current = true;
     setFormData((prev) => ({
       ...prev,
       ...tpl.patch,
@@ -231,6 +246,19 @@ export function TransferForm({ onTransferCreated, initialData }) {
       pi: tpl.patch.pi ? tpl.patch.pi : prev.pi,
     }));
     setValidationErrors([]);
+  };
+
+  const handleRestoreDraft = () => {
+    if (!availableDraft) return;
+    isDirtyRef.current = true;
+    setFormData({ ...getInitialFormData(), ...availableDraft });
+    setAvailableDraft(null);
+    setValidationErrors([]);
+  };
+
+  const handleDiscardDraft = () => {
+    storage.removeItem(DRAFT_STORAGE_KEY);
+    setAvailableDraft(null);
   };
 
   const handleSectionLayout = (key, event) => {
@@ -257,7 +285,7 @@ export function TransferForm({ onTransferCreated, initialData }) {
         : 'incomplete';
     }
     if (key === 'sec_2') {
-      return formData.fh?.trim() && formData.th?.trim() && formData.rt?.trim() ? 'done' : 'incomplete';
+      return formData.fh?.trim() && formData.th?.trim() && formData.priority?.trim() && formData.rt?.trim() ? 'done' : 'incomplete';
     }
     if (key === 'sec_3') {
       const words = (formData.sum || '').trim().split(/\s+/).filter(Boolean).length;
@@ -292,6 +320,7 @@ export function TransferForm({ onTransferCreated, initialData }) {
 
     if (!formData.fh || !formData.fh.trim()) errors.push({ id: 'fh', sectionKey: 'sec_2', message: 'Destination & Routing — Origin hospital is required.' });
     if (!formData.th || !formData.th.trim()) errors.push({ id: 'th', sectionKey: 'sec_2', message: 'Destination & Routing — Receiving hospital is required.' });
+    if (!formData.priority || !formData.priority.trim()) errors.push({ id: 'priority', sectionKey: 'sec_2', message: 'Destination & Routing — Select a transfer priority.' });
     if (!formData.rt || !formData.rt.trim()) errors.push({ id: 'rt', sectionKey: 'sec_2', message: 'Destination & Routing — Reason for transfer is required.' });
 
     if (formData.sum) {
@@ -345,7 +374,9 @@ export function TransferForm({ onTransferCreated, initialData }) {
       const payload = { ...formData, age: Number(formData.age) };
       const response = await api.createTransfer(payload, { 'Idempotency-Key': idempotencyKeyRef.current });
       idempotencyKeyRef.current = generateUUID();
+      isDirtyRef.current = false;
       storage.removeItem(DRAFT_STORAGE_KEY);
+      setAvailableDraft(null);
       setShowReviewModal(false);
       setConsentConfirmed(false);
       if (onTransferCreated) onTransferCreated(response.transfer);
@@ -359,8 +390,11 @@ export function TransferForm({ onTransferCreated, initialData }) {
   };
 
   const confirmClearForm = () => {
-    setFormData(getInitialFormData(user));
+    isDirtyRef.current = false;
+    setFormData(getInitialFormData());
     storage.removeItem(DRAFT_STORAGE_KEY);
+    setAvailableDraft(null);
+    setDraftSavedAt(null);
     setValidationErrors([]);
     setApiErrorMsg(null);
     setShowClearModal(false);
@@ -370,6 +404,10 @@ export function TransferForm({ onTransferCreated, initialData }) {
     idempotencyKeyRef.current = generateUUID();
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   };
+
+  const hasAnyVitals = Boolean(
+    formData.vit?.hr || formData.vit?.bp || formData.vit?.rr || formData.vit?.spo2 || formData.vit?.temp || formData.vit?.gcs
+  );
 
   const news = calculateNEWS2(formData.vit || {});
   const allergies = formData.alg || [];
@@ -558,23 +596,44 @@ export function TransferForm({ onTransferCreated, initialData }) {
           </View>
 
           <View style={styles.contextRight}>
-            <Badge
-              label={formData.priority || 'Emergency'}
-              variant={formData.priority === 'Emergency' ? 'critical' : formData.priority === 'Urgent' ? 'warning' : 'neutral'}
-              dot
-            />
+            {formData.priority ? (
+              <Badge
+                label={formData.priority}
+                variant={formData.priority === 'Emergency' ? 'critical' : formData.priority === 'Urgent' ? 'warning' : 'neutral'}
+                dot
+              />
+            ) : null}
             {realAllergies.length > 0 && (
               <Badge
                 label={`Allergy: ${realAllergies[0]}${realAllergies.length > 1 ? ` +${realAllergies.length - 1}` : ''}`}
                 variant="critical"
               />
             )}
-            <Badge
-              label={`NEWS2 ${news.score}`}
-              variant={news.riskLevel === 'HIGH' ? 'critical' : news.riskLevel === 'MEDIUM' ? 'warning' : 'success'}
-            />
+            {hasAnyVitals && (
+              <Badge
+                label={`NEWS2 ${news.score}`}
+                variant={news.riskLevel === 'HIGH' ? 'critical' : news.riskLevel === 'MEDIUM' ? 'warning' : 'success'}
+              />
+            )}
           </View>
         </View>
+
+        {availableDraft && (
+          <View style={styles.draftBanner}>
+            <View style={{ flex: 1, marginRight: 10 }}>
+              <Text style={styles.draftBannerTitle}>
+                Unfinished draft available{availableDraft.nam ? `: ${availableDraft.nam}` : ''}
+              </Text>
+              <Text style={styles.draftBannerSub}>
+                Form starts blank for manual entry. Restore the saved draft only if you want to continue it.
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Button title="Discard" onPress={handleDiscardDraft} variant="outline" size="small" />
+              <Button title="Restore draft" onPress={handleRestoreDraft} variant="outlinePrimary" size="small" />
+            </View>
+          </View>
+        )}
 
         <View style={styles.protocolRow}>
           <Text style={styles.protocolLabel}>Quick fill:</Text>
@@ -983,6 +1042,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 6,
+  },
+  draftBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 10,
+    backgroundColor: COLORS.warningBg,
+    borderWidth: 1,
+    borderColor: COLORS.warningBorder,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  draftBannerTitle: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  draftBannerSub: {
+    fontSize: 11.5,
+    color: COLORS.textSecondary,
+    marginTop: 1,
   },
   protocolRow: {
     flexDirection: 'row',
