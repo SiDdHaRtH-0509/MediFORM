@@ -1,10 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Card, Input, Badge } from '../ui/Controls';
-import { COLORS } from '../../constants/theme';
+import { COLORS, RADIUS } from '../../constants/theme';
 import { calculateNEWS2 } from '../../utils/clinicalDecisionSupport';
 
-export function VitalsSection({ formData, onChange }) {
+export function VitalsSection({ formData, onChange, embedded = false }) {
   const vitals = formData.vit || {};
 
   const updateVital = (field, val) => {
@@ -12,127 +12,163 @@ export function VitalsSection({ formData, onChange }) {
   };
 
   const news = calculateNEWS2(vitals);
+  const badgeVariant =
+    news.riskLevel === 'HIGH' ? 'critical' : news.riskLevel === 'MEDIUM' ? 'warning' : 'success';
+  const borderColor =
+    news.riskLevel === 'HIGH' ? COLORS.criticalBorder : news.riskLevel === 'MEDIUM' ? COLORS.warningBorder : COLORS.border;
+  const bgColor =
+    news.riskLevel === 'HIGH' ? COLORS.criticalBg : news.riskLevel === 'MEDIUM' ? COLORS.warningBg : COLORS.surfaceSubtle;
 
-  return (
-    <Card
-      title="SECTION 07 // PHYSIOLOGICAL VITALS & CRITICALITY"
-      subtitle="Live NEWS2 early-warning examination (abnormal values trigger urgent triage)"
-      style={[styles.folioCard, { borderTopColor: news.color }]}
-      headerRight={<Badge label={`NEWS2: ${news.score}`} variant={news.riskLevel === 'HIGH' ? 'critical' : (news.riskLevel === 'MEDIUM' ? 'warning' : 'success')} />}
-    >
-      <View style={styles.row}>
-        <View style={{ flex: 1, marginRight: 6 }}>
+  const content = (
+    <View>
+      <View style={styles.newsStrip}>
+        <View style={[styles.newsBox, { borderColor, backgroundColor: bgColor }]}>
+          <View style={styles.newsLeft}>
+            <Text style={styles.newsTitle}>NEWS2 Early Warning Score</Text>
+            <Text style={styles.newsSub}>{news.label}</Text>
+          </View>
+          <View style={styles.newsRight}>
+            <Text style={[styles.newsScore, { color: news.riskLevel === 'HIGH' ? COLORS.critical : news.riskLevel === 'MEDIUM' ? COLORS.warning : COLORS.success }]}>
+              {news.score}
+            </Text>
+            <Badge label={`${news.riskLevel} RISK`} variant={badgeVariant} />
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.grid}>
+        <View style={styles.cell}>
           <Input
-            label="Heart Rate (bpm)"
+            label="Heart rate (bpm)"
             keyboardType="numeric"
             value={vitals.hr !== undefined && vitals.hr !== null ? String(vitals.hr) : ''}
             onChangeText={(txt) => updateVital('hr', txt ? Number(txt.replace(/[^0-9]/g, '')) : null)}
-            placeholder="Normal: 60-100"
+            placeholder="60–100"
             maxLength={3}
           />
         </View>
-        <View style={{ flex: 1, marginLeft: 6 }}>
+        <View style={styles.cell}>
           <Input
-            label="Blood Pressure (mmHg)"
+            label="Blood pressure (mmHg)"
             value={vitals.bp || ''}
             onChangeText={(txt) => updateVital('bp', txt)}
-            placeholder="Normal: 120/80"
+            placeholder="120/80"
             maxLength={15}
           />
         </View>
-      </View>
-      <View style={styles.row}>
-        <View style={{ flex: 1, marginRight: 6 }}>
+        <View style={styles.cell}>
           <Input
-            label="Resp Rate (/min)"
+            label="Resp. rate (/min)"
             keyboardType="numeric"
             value={vitals.rr !== undefined && vitals.rr !== null ? String(vitals.rr) : ''}
             onChangeText={(txt) => updateVital('rr', txt ? Number(txt.replace(/[^0-9]/g, '')) : null)}
-            placeholder="Normal: 12-20"
+            placeholder="12–20"
             maxLength={3}
           />
         </View>
-        <View style={{ flex: 1, marginLeft: 6 }}>
+        <View style={styles.cell}>
           <Input
             label="SpO₂ (%)"
             keyboardType="numeric"
             value={vitals.spo2 !== undefined && vitals.spo2 !== null ? String(vitals.spo2) : ''}
             onChangeText={(txt) => updateVital('spo2', txt ? Number(txt.replace(/[^0-9]/g, '')) : null)}
-            placeholder="Normal: 96-100"
+            placeholder="96–100"
             maxLength={3}
           />
         </View>
-      </View>
-      <View style={styles.row}>
-        <View style={{ flex: 1, marginRight: 6 }}>
+        <View style={styles.cell}>
           <Input
-            label="Temp (°C)"
+            label="Temperature (°C)"
             keyboardType="numeric"
             value={vitals.temp !== undefined && vitals.temp !== null ? String(vitals.temp) : ''}
             onChangeText={(txt) => updateVital('temp', txt ? Number(txt.replace(/[^0-9.]/g, '')) : null)}
-            placeholder="Normal: 36.5-37.5"
+            placeholder="36.5–37.5"
             maxLength={5}
+            style={{ marginBottom: 0 }}
           />
         </View>
-        <View style={{ flex: 1, marginLeft: 6 }}>
+        <View style={styles.cell}>
           <Input
-            label="GCS Score (3-15)"
+            label="GCS score (3–15)"
             keyboardType="numeric"
             value={vitals.gcs !== undefined && vitals.gcs !== null ? String(vitals.gcs) : ''}
             onChangeText={(txt) => updateVital('gcs', txt ? Number(txt.replace(/[^0-9]/g, '')) : null)}
-            placeholder="Normal: 15"
+            placeholder="15"
             maxLength={2}
+            style={{ marginBottom: 0 }}
+          />
+        </View>
+        <View style={styles.cell}>
+          <Input
+            label="Blood glucose (mg/dL)"
+            keyboardType="numeric"
+            value={vitals.glucose !== undefined && vitals.glucose !== null ? String(vitals.glucose) : ''}
+            onChangeText={(txt) => updateVital('glucose', txt ? Number(txt.replace(/[^0-9]/g, '')) : null)}
+            placeholder="70–140"
+            maxLength={4}
+            style={{ marginBottom: 0 }}
           />
         </View>
       </View>
-      <Input
-        label="Blood Glucose (mg/dL)"
-        keyboardType="numeric"
-        value={vitals.glucose !== undefined && vitals.glucose !== null ? String(vitals.glucose) : ''}
-        onChangeText={(txt) => updateVital('glucose', txt ? Number(txt.replace(/[^0-9]/g, '')) : null)}
-        placeholder="e.g. 110"
-        maxLength={4}
-      />
+    </View>
+  );
 
-      <View style={[styles.newsCard, { borderColor: news.color }]}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ fontSize: 13, fontWeight: '800', color: COLORS.textPrimary }}>
-            Patient Criticality Score (NEWS2): <Text style={{ color: news.color, fontSize: 17 }}>{news.score}</Text>
-          </Text>
-          <View style={[styles.riskBadge, { backgroundColor: news.color }]}>
-            <Text style={styles.riskBadgeText}>{news.riskLevel} RISK</Text>
-          </View>
-        </View>
-        <Text style={{ fontSize: 12, color: COLORS.textSecondary, marginTop: 4 }}>
-          {news.label}
-        </Text>
-      </View>
+  if (embedded) return content;
+
+  return (
+    <Card
+      title="Physiological Vitals & NEWS2"
+      subtitle="Live early-warning score updates automatically as values are entered"
+      headerRight={<Badge label={`NEWS2: ${news.score}`} variant={badgeVariant} dot />}
+    >
+      {content}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  folioCard: {
-    borderTopWidth: 3,
+  newsStrip: {
+    marginBottom: 12,
   },
-  row: {
+  newsBox: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 10,
   },
-  newsCard: {
-    marginTop: 8,
-    padding: 12,
-    backgroundColor: '#F8FAFC',
-    borderRadius: 8,
-    borderWidth: 1.5,
+  newsLeft: {
+    flex: 1,
   },
-  riskBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+  newsTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
   },
-  riskBadgeText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+  newsSub: {
     fontSize: 11,
+    color: COLORS.textSecondary,
+    marginTop: 1,
+  },
+  newsRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  newsScore: {
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  cell: {
+    flex: 1,
+    minWidth: 145,
   },
 });

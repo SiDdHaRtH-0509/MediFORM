@@ -374,14 +374,15 @@ const styles = StyleSheet.create({
     marginBottom: 16
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: COLORS.textPrimary
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.3,
   },
   headerSub: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
-    marginTop: 2
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginTop: 2,
   },
   alertError: {
     backgroundColor: '#fef2f2',

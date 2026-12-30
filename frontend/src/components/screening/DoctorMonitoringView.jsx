@@ -385,125 +385,128 @@ export function DoctorMonitoringView({ onSelectReferral }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
-    padding: 16
+    backgroundColor: COLORS.background,
+    padding: 20,
+    maxWidth: 1180,
+    width: '100%',
+    alignSelf: 'center',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
-    backgroundColor: '#fff',
-    padding: 18,
-    borderRadius: 10,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 5
+    marginBottom: 14,
+    paddingBottom: 2,
+    flexWrap: 'wrap',
+    gap: 10,
   },
   title: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A'
+    color: COLORS.textPrimary,
+    letterSpacing: -0.3,
   },
   subtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 4
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginTop: 2,
   },
   scanButton: {
-    backgroundColor: '#0284C7',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 8
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 6,
   },
   scanButtonText: {
     color: '#fff',
     fontWeight: '600',
-    fontSize: 14
+    fontSize: 12,
   },
   kpiContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 16
+    gap: 10,
+    marginBottom: 14,
   },
   kpiCard: {
     flex: 1,
     minWidth: 140,
-    backgroundColor: '#fff',
-    padding: 14,
-    borderRadius: 8,
-    borderLeftWidth: 4,
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 3
+    backgroundColor: '#FFFFFF',
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderLeftWidth: 3,
   },
   kpiLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#64748B',
-    letterSpacing: 0.5
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+    letterSpacing: 0.4,
   },
   kpiValue: {
-    fontSize: 24,
-    fontWeight: '800',
-    marginTop: 4
+    fontSize: 22,
+    fontWeight: '700',
+    marginTop: 3,
   },
   filterSection: {
-    backgroundColor: '#fff',
-    padding: 16,
-    borderRadius: 8,
-    marginBottom: 16,
-    elevation: 1
+    backgroundColor: '#FFFFFF',
+    padding: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: 14,
   },
   searchRow: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 12
+    marginBottom: 10,
   },
   searchInput: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: COLORS.borderStrong,
     borderRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 14
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    fontSize: 13,
+    color: COLORS.textPrimary,
   },
   searchButton: {
-    backgroundColor: '#334155',
-    paddingHorizontal: 16,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 14,
     justifyContent: 'center',
-    borderRadius: 6
+    borderRadius: 6,
   },
   searchButtonText: {
     color: '#fff',
     fontWeight: '600',
-    fontSize: 14
+    fontSize: 12,
   },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
-    marginTop: 8
+    marginTop: 8,
   },
   filterGroupLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
-    color: '#475569',
-    marginRight: 4
+    color: COLORS.textMuted,
+    marginRight: 4,
   },
   chip: {
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    backgroundColor: '#F1F5F9'
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceSubtle,
   },
   chipActive: {
-    backgroundColor: '#0284C7'
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
   },
   chipText: {
     fontSize: 12,

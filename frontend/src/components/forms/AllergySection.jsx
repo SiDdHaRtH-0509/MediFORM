@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { Card, Input, Button, Badge } from '../ui/Controls';
-import { COLORS } from '../../constants/theme';
+import { COLORS, RADIUS } from '../../constants/theme';
+import { Check, X } from 'lucide-react-native';
 
 const COMMON_ALLERGIES = ['Penicillin', 'Sulfa Drugs', 'NSAIDs / Aspirin', 'Cephalosporins', 'Latex', 'IV Contrast Dye'];
 
-export function AllergySection({ formData, onChange }) {
+export function AllergySection({ formData, onChange, embedded = false }) {
   const [newAllergy, setNewAllergy] = useState('');
   const allergies = formData.alg || [];
   const noKnownAllergies = formData.noKnownAllergies || false;
+  const hasRealAllergies = allergies.some((a) => a !== 'No Known Allergies');
 
   const toggleNoKnownAllergies = () => {
     if (!noKnownAllergies) {
@@ -24,9 +26,9 @@ export function AllergySection({ formData, onChange }) {
     const trimmed = (itemText || '').trim();
     if (!trimmed) return;
     if (allergies.length >= 20) return;
-    if (allergies.some(a => a.toLowerCase() === trimmed.toLowerCase())) return;
+    if (allergies.some((a) => a.toLowerCase() === trimmed.toLowerCase())) return;
 
-    const updated = allergies.filter(a => a !== 'No Known Allergies').concat(trimmed);
+    const updated = allergies.filter((a) => a !== 'No Known Allergies').concat(trimmed);
     onChange('noKnownAllergies', false);
     onChange('alg', updated);
   };
@@ -44,37 +46,32 @@ export function AllergySection({ formData, onChange }) {
     }
   };
 
-  return (
-    <Card
-      title="SECTION 05 // ALLERGIES & DRUG SAFETY"
-      subtitle="Critical drug, contrast & food allergy alerts"
-      style={styles.folioCard}
-      headerRight={<Badge label={noKnownAllergies ? 'NKDA' : `${allergies.length} ALERT(S)`} variant={noKnownAllergies ? 'info' : 'critical'} />}
-    >
-      <TouchableOpacity
-        onPress={toggleNoKnownAllergies}
-        style={[
-          styles.nkdaToggle,
-          noKnownAllergies && styles.nkdaActive
-        ]}
-      >
-        <Text style={[styles.nkdaText, noKnownAllergies && { color: COLORS.primary }]}>
-          {noKnownAllergies ? '✓ No Known Drug Allergies (NKDA) Verified' : 'Mark as "No Known Allergies" (NKDA)'}
-        </Text>
-      </TouchableOpacity>
+  const content = (
+    <View>
+      <View style={styles.topRow}>
+        <Text style={styles.fieldLabel}>Drug & contrast allergies</Text>
+        <TouchableOpacity
+          onPress={toggleNoKnownAllergies}
+          style={[styles.nkdaBtn, noKnownAllergies && styles.nkdaBtnActive]}
+        >
+          {noKnownAllergies && <Check size={12} color={COLORS.success} style={{ marginRight: 4 }} />}
+          <Text style={[styles.nkdaText, noKnownAllergies && { color: COLORS.success }]}>
+            {noKnownAllergies ? 'NKDA Verified' : 'Mark NKDA'}
+          </Text>
+        </TouchableOpacity>
+      </View>
 
-      <Text style={styles.quickTitle}>1-Tap Common Allergies (Tap to Flag)</Text>
       <View style={styles.quickRow}>
         {COMMON_ALLERGIES.map((item) => {
-          const isAdded = allergies.some(a => a.toLowerCase() === item.toLowerCase());
+          const isAdded = allergies.some((a) => a.toLowerCase() === item.toLowerCase());
           return (
             <TouchableOpacity
               key={item}
               onPress={() => addSpecificAllergy(item)}
               style={[styles.quickChip, isAdded && styles.quickChipAdded]}
             >
-              <Text style={[styles.quickChipText, isAdded && { color: '#FFF' }]}>
-                {isAdded ? `✓ ${item}` : `+ ${item}`}
+              <Text style={[styles.quickChipText, isAdded && { color: COLORS.critical, fontWeight: '600' }]}>
+                {isAdded ? `Flagged: ${item}` : `+ ${item}`}
               </Text>
             </TouchableOpacity>
           );
@@ -84,111 +81,152 @@ export function AllergySection({ formData, onChange }) {
       <View style={styles.inputRow}>
         <View style={{ flex: 1, marginRight: 8 }}>
           <Input
-            placeholder="Add custom allergy (e.g. Morphine, Peanuts)"
+            placeholder="Add other allergy (e.g. Morphine, Iodine, Peanuts)"
             value={newAllergy}
             onChangeText={setNewAllergy}
+            onSubmitEditing={addAllergy}
             maxLength={150}
+            style={{ marginBottom: 0 }}
           />
         </View>
         <Button
-          title="+ Add"
+          title="Add"
           onPress={addAllergy}
+          variant="outline"
+          size="medium"
           disabled={!newAllergy.trim() || allergies.length >= 20}
-          style={{ marginTop: 2 }}
         />
       </View>
 
-      <View style={styles.badgeContainer}>
-        {allergies.map((item, idx) => (
-          <View key={idx} style={styles.allergyChip}>
-            <Badge label={item} variant={item === 'No Known Allergies' ? 'info' : 'critical'} />
-            {item !== 'No Known Allergies' && (
-              <TouchableOpacity onPress={() => removeAllergy(idx)} style={styles.removeChipBtn}>
-                <Text style={styles.removeChipText}>✕</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ))}
-      </View>
+      {allergies.length > 0 && (
+        <View style={styles.selectedRow}>
+          {allergies.map((item, idx) => {
+            const isNkda = item === 'No Known Allergies';
+            return (
+              <View key={idx} style={[styles.tag, isNkda ? styles.tagNkda : styles.tagCrit]}>
+                <Text style={[styles.tagText, { color: isNkda ? COLORS.success : COLORS.critical }]}>
+                  {item}
+                </Text>
+                {!isNkda && (
+                  <TouchableOpacity
+                    onPress={() => removeAllergy(idx)}
+                    style={{ marginLeft: 5 }}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <X size={12} color={COLORS.critical} />
+                  </TouchableOpacity>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <Card
+      title="Allergies & Drug Safety"
+      subtitle="Document known drug, contrast, latex, or food allergies"
+      headerRight={
+        <Badge
+          label={hasRealAllergies ? `${allergies.length} Allergy Alert` : noKnownAllergies ? 'NKDA' : 'Unverified'}
+          variant={hasRealAllergies ? 'critical' : noKnownAllergies ? 'success' : 'warning'}
+          dot
+        />
+      }
+    >
+      {content}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  folioCard: {
-    borderTopWidth: 3,
-    borderTopColor: COLORS.critical,
-  },
-  nkdaToggle: {
-    padding: 12,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    borderRadius: 8,
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
-    backgroundColor: '#FAFAFA',
+    marginBottom: 8,
   },
-  nkdaActive: {
-    borderColor: COLORS.primary,
-    backgroundColor: '#E3F2FD',
+  fieldLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  nkdaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: '#FFFFFF',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  nkdaBtnActive: {
+    backgroundColor: COLORS.successBg,
+    borderColor: COLORS.successBorder,
   },
   nkdaText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.textSecondary,
-  },
-  quickTitle: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     color: COLORS.textSecondary,
-    marginBottom: 6,
   },
   quickRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginBottom: 12,
+    gap: 6,
+    marginBottom: 10,
   },
   quickChip: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 14,
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
-    borderColor: '#FECACA',
-    backgroundColor: '#FEF2F2',
-    marginRight: 6,
-    marginBottom: 6,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceSubtle,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
   quickChipAdded: {
-    backgroundColor: COLORS.critical,
-    borderColor: COLORS.critical,
+    backgroundColor: COLORS.criticalBg,
+    borderColor: COLORS.criticalBorder,
   },
   quickChipText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.critical,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
   },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  badgeContainer: {
+  selectedRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginTop: 8,
+    gap: 6,
+    marginTop: 10,
   },
-  allergyChip: {
+  tag: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginRight: 8,
-    marginBottom: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
   },
-  removeChipBtn: {
-    marginLeft: 4,
-    padding: 4,
+  tagNkda: {
+    backgroundColor: COLORS.successBg,
+    borderColor: COLORS.successBorder,
   },
-  removeChipText: {
+  tagCrit: {
+    backgroundColor: COLORS.criticalBg,
+    borderColor: COLORS.criticalBorder,
+  },
+  tagText: {
     fontSize: 12,
-    fontWeight: '800',
-    color: COLORS.critical,
-  }
+    fontWeight: '600',
+  },
 });

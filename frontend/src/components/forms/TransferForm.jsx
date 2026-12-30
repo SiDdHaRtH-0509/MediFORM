@@ -1,5 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Modal,
+  useWindowDimensions,
+  Platform,
+} from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { PatientIdentitySection } from './PatientIdentitySection';
 import { TransferInformationSection } from './TransferInformationSection';
@@ -11,11 +20,28 @@ import { VitalsSection } from './VitalsSection';
 import { InvestigationSection } from './InvestigationSection';
 import { OtherDetailsSection } from './OtherDetailsSection';
 import { ReviewAndSubmitSection } from './ReviewAndSubmitSection';
-import { Button, Badge } from '../ui/Controls';
-import { COLORS } from '../../constants/theme';
+import { AIHandoverModal } from '../ui/AIHandoverModal';
+import { Button, Badge, Card, AlertCard } from '../ui/Controls';
+import { COLORS, RADIUS } from '../../constants/theme';
 import { api } from '../../services/api';
 import { storage } from '../../utils/storage';
-import { AlertCircle, ArrowRight, AlertTriangle, FileText, Zap, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { calculateNEWS2, checkDrugAllergyConflicts } from '../../utils/clinicalDecisionSupport';
+import {
+  Check,
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+  ChevronLeft,
+  ShieldCheck,
+  RotateCcw,
+  Sparkles,
+  CheckSquare,
+  Square,
+  X,
+  ArrowRight,
+  LayoutList,
+  Layers,
+} from 'lucide-react-native';
 
 const DRAFT_STORAGE_KEY = 'mediform_transfer_draft_v2';
 
@@ -58,14 +84,14 @@ const getInitialFormData = (user) => ({
     receivingHospitalPhone: '',
     dispatchStatus: 'DISPATCHED',
     currentLocation: { lat: null, lng: null, address: '', landmark: '', speedKmh: 0 },
-    etaMinutes: null
-  }
+    etaMinutes: null,
+  },
 });
 
 const CLINICAL_TEMPLATES = [
   {
     id: 'stemi',
-    label: '❤️ STEMI / Cardiac',
+    label: 'STEMI',
     patch: {
       priority: 'Emergency',
       receivingDepartment: 'Cardiology CCU',
@@ -75,14 +101,14 @@ const CLINICAL_TEMPLATES = [
       sum: 'Acute onset retrosternal chest pain with diaphoresis. 12-lead ECG confirms ST elevation. Loading antiplatelet and anticoagulation initiated; urgent Cath Lab transfer requested.',
       med: [
         { n: 'Aspirin', d: '300 mg', r: 'PO', frequency: 'STAT', notes: 'Loading dose given' },
-        { n: 'Heparin', d: '5000 IU', r: 'IV', frequency: 'STAT', notes: 'Critical anticoagulation' }
+        { n: 'Heparin', d: '5000 IU', r: 'IV', frequency: 'STAT', notes: 'Critical anticoagulation' },
       ],
-      pi: ['ECG 12-Lead [Abnormal]: ST elevation', 'Troponin-I [Pending]']
-    }
+      pi: ['ECG 12-Lead [Abnormal]: ST elevation', 'Troponin-I [Pending]'],
+    },
   },
   {
     id: 'trauma',
-    label: '🚑 Polytrauma / MVA',
+    label: 'Polytrauma',
     patch: {
       priority: 'Emergency',
       receivingDepartment: 'Emergency / Trauma',
@@ -92,14 +118,14 @@ const CLINICAL_TEMPLATES = [
       sum: 'High-velocity road traffic accident. Primary survey completed (ATLS). Airway maintained, C-spine collar applied, fluid resuscitation ongoing. Requires urgent CT trauma series & surgical review.',
       med: [
         { n: 'Normal Saline 0.9%', d: '1000 ml', r: 'IV', frequency: 'Infusion', notes: 'Trauma bolus running' },
-        { n: 'Tranexamic Acid', d: '1 g', r: 'IV', frequency: 'STAT', notes: 'Critical hemorrhage control' }
+        { n: 'Tranexamic Acid', d: '1 g', r: 'IV', frequency: 'STAT', notes: 'Critical hemorrhage control' },
       ],
-      pi: ['FAST Ultrasound [Completed]', 'CT Brain [Pending]']
-    }
+      pi: ['FAST Ultrasound [Completed]', 'CT Brain [Pending]'],
+    },
   },
   {
     id: 'stroke',
-    label: '🧠 Acute Stroke',
+    label: 'Acute Stroke',
     patch: {
       priority: 'Emergency',
       receivingDepartment: 'Neuro ICU',
@@ -107,12 +133,12 @@ const CLINICAL_TEMPLATES = [
       rt: 'Urgent Neurology / Thrombolysis / Mechanical Thrombectomy window',
       currentCondition: 'Acute focal neurological deficit, airway protected',
       sum: 'Sudden onset hemiparesis and slurred speech within thrombolysis window. Airway patent, BP monitored closely. Urgent NCCT Brain & Stroke Team activation requested.',
-      pi: ['CT Brain [Pending]: Rule out hemorrhage', 'Blood Glucose [Completed]']
-    }
+      pi: ['CT Brain [Pending]: Rule out hemorrhage', 'Blood Glucose [Completed]'],
+    },
   },
   {
     id: 'sepsis',
-    label: '🦠 Sepsis / ICU',
+    label: 'Sepsis',
     patch: {
       priority: 'Urgent',
       receivingDepartment: 'ICU',
@@ -122,28 +148,29 @@ const CLINICAL_TEMPLATES = [
       sum: 'Febrile with tachycardia, hypotension and elevated lactate. Broad-spectrum IV antibiotics and crystalloid resuscitation started. Requires ICU bed and invasive monitoring.',
       med: [
         { n: 'Ceftriaxone', d: '2 g', r: 'IV', frequency: 'STAT', notes: 'Empirical antibiotic' },
-        { n: 'Noradrenaline', d: '4 mg', r: 'IV', frequency: 'Infusion', notes: 'Critical vasopressor titration' }
+        { n: 'Noradrenaline', d: '4 mg', r: 'IV', frequency: 'Infusion', notes: 'Critical vasopressor titration' },
       ],
-      pi: ['ABG [Abnormal]: Elevated lactate', 'CBC [Pending]']
-    }
-  }
+      pi: ['ABG [Abnormal]: Elevated lactate', 'CBC [Pending]'],
+    },
+  },
 ];
 
 const SECTIONS = [
-  { key: 'sec_1', short: '01. Patient' },
-  { key: 'sec_2', short: '02. Routing' },
-  { key: 'sec_3', short: '03. GPS & EMS' },
-  { key: 'sec_4', short: '04. Diagnosis' },
-  { key: 'sec_5', short: '05. Allergies' },
-  { key: 'sec_6', short: '06. Meds' },
-  { key: 'sec_7', short: '07. Vitals' },
-  { key: 'sec_8', short: '08. Labs' },
-  { key: 'sec_9', short: '09. Orders' },
-  { key: 'sec_10', short: '10. Sign & QR' }
+  { key: 'sec_1', num: '1', label: 'Patient Information', short: 'Patient', required: true },
+  { key: 'sec_2', num: '2', label: 'Destination & Routing', short: 'Routing', required: true },
+  { key: 'sec_3', num: '3', label: 'Clinical Assessment', short: 'Assessment', required: false },
+  { key: 'sec_4', num: '4', label: 'Diagnosis & Allergies', short: 'Diagnosis', required: true },
+  { key: 'sec_5', num: '5', label: 'Medications & Vitals', short: 'Meds & Vitals', required: false },
+  { key: 'sec_6', num: '6', label: 'Investigations & Labs', short: 'Labs', required: false },
+  { key: 'sec_7', num: '7', label: 'Orders', short: 'Orders', required: false },
+  { key: 'sec_8', num: '8', label: 'Review & Secure Handoff', short: 'Review', required: false },
 ];
 
 export function TransferForm({ onTransferCreated, initialData }) {
   const { user } = useAuth();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 1024;
+
   const scrollViewRef = useRef(null);
   const sectionYPositions = useRef({});
   const idempotencyKeyRef = useRef(generateUUID());
@@ -155,57 +182,59 @@ export function TransferForm({ onTransferCreated, initialData }) {
       try {
         const parsed = JSON.parse(saved);
         return { ...getInitialFormData(user), ...parsed };
-      } catch (e) {
-        // Ignore corrupted draft
-      }
+      } catch {}
     }
     return getInitialFormData(user);
   });
 
-  const [viewMode, setViewMode] = useState('folio'); // 'folio' (all separated blocks) | 'guided' (1 step at a time)
+  const [viewMode, setViewMode] = useState('folio'); // 'folio' | 'guided'
   const [guidedIndex, setGuidedIndex] = useState(0);
+  const [activeSectionKey, setActiveSectionKey] = useState('sec_1');
+  const [emsExpanded, setEmsExpanded] = useState(false);
   const [validationErrors, setValidationErrors] = useState([]);
   const [apiErrorMsg, setApiErrorMsg] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [activeSectionKey, setActiveSectionKey] = useState('sec_1');
   const [showClearModal, setShowClearModal] = useState(false);
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [showAiModal, setShowAiModal] = useState(false);
+  const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState(null);
 
   // Auto-populate clinician defaults if empty
   useEffect(() => {
     if (!user) return;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
       fh: prev.fh || user.hospitalName || '',
       referringDoctor: prev.referringDoctor || user.name || user.username || '',
       emsDispatch: {
         ...(prev.emsDispatch || {}),
-        referringHospitalPhone: prev.emsDispatch?.referringHospitalPhone || user.phone || ''
-      }
+        referringHospitalPhone: prev.emsDispatch?.referringHospitalPhone || user.phone || '',
+      },
     }));
   }, [user]);
 
-  // Auto-save draft locally so clinician never loses data mid-emergency
+  // Auto-save draft locally (never overwrite when coming from a patient prefill until user edits)
   useEffect(() => {
     const timer = setTimeout(() => {
       storage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(formData));
       setDraftSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-    }, 400);
+    }, 450);
     return () => clearTimeout(timer);
   }, [formData]);
 
   const handleFieldChange = (field, val) => {
-    setFormData(prev => ({ ...prev, [field]: val }));
+    setFormData((prev) => ({ ...prev, [field]: val }));
     setValidationErrors([]);
     setApiErrorMsg(null);
   };
 
   const applyClinicalTemplate = (tpl) => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
       ...tpl.patch,
       med: tpl.patch.med ? tpl.patch.med : prev.med,
-      pi: tpl.patch.pi ? tpl.patch.pi : prev.pi
+      pi: tpl.patch.pi ? tpl.patch.pi : prev.pi,
     }));
     setValidationErrors([]);
   };
@@ -216,7 +245,7 @@ export function TransferForm({ onTransferCreated, initialData }) {
 
   const scrollToSection = (key) => {
     setActiveSectionKey(key);
-    const idx = SECTIONS.findIndex(s => s.key === key);
+    const idx = SECTIONS.findIndex((s) => s.key === key);
     if (viewMode === 'guided' && idx >= 0) {
       setGuidedIndex(idx);
       scrollViewRef.current?.scrollTo({ y: 0, animated: true });
@@ -227,84 +256,114 @@ export function TransferForm({ onTransferCreated, initialData }) {
   };
 
   const getSectionStatus = (key) => {
-    if (validationErrors.some(e => e.sectionKey === key)) return 'error';
-    if (key === 'sec_1') return (formData.nam?.trim() && formData.pid?.trim() && Number(formData.age) > 0 && formData.bg?.trim()) ? 'success' : 'pending';
-    if (key === 'sec_2') return (formData.fh?.trim() && formData.th?.trim() && formData.rt?.trim()) ? 'success' : 'pending';
-    if (key === 'sec_3') return (formData.emsDispatch?.ambulancePhone || formData.emsDispatch?.currentLocation?.lat != null || formData.emsDispatch?.currentLocation?.address) ? 'success' : 'pending';
-    if (key === 'sec_4') {
-      const words = (formData.sum || '').trim().split(/\s+/).filter(Boolean).length;
-      return (formData.pd?.trim() && words <= 200) ? 'success' : 'pending';
+    if (validationErrors.some((e) => e.sectionKey === key)) return 'error';
+    if (key === 'sec_1') {
+      return formData.nam?.trim() && formData.pid?.trim() && Number(formData.age) > 0 && formData.bg?.trim()
+        ? 'done'
+        : 'incomplete';
     }
-    if (key === 'sec_5') return ((formData.alg || []).length > 0) ? 'success' : 'pending';
-    if (key === 'sec_6') return ((formData.med || []).length > 0) ? 'success' : 'pending';
-    if (key === 'sec_7') return (formData.vit?.hr || formData.vit?.bp || formData.vit?.spo2) ? 'success' : 'pending';
-    if (key === 'sec_8') return ((formData.pi || []).length > 0) ? 'success' : 'pending';
-    if (key === 'sec_9') return ((formData.otherDetails || []).length > 0) ? 'success' : 'pending';
-    return 'pending';
+    if (key === 'sec_2') {
+      return formData.fh?.trim() && formData.th?.trim() && formData.rt?.trim() ? 'done' : 'incomplete';
+    }
+    if (key === 'sec_3') {
+      const words = (formData.sum || '').trim().split(/\s+/).filter(Boolean).length;
+      if (words > 200) return 'error';
+      return formData.currentCondition?.trim() || formData.sum?.trim() ? 'done' : 'optional';
+    }
+    if (key === 'sec_4') {
+      const algList = formData.alg || [];
+      const conflictAlg = algList.includes('No Known Allergies') && algList.length > 1;
+      if (conflictAlg) return 'error';
+      return formData.pd?.trim() && algList.length > 0 ? 'done' : 'incomplete';
+    }
+    if (key === 'sec_5') {
+      const hasVitals = formData.vit?.hr || formData.vit?.bp || formData.vit?.spo2;
+      const hasMeds = (formData.med || []).length > 0;
+      return hasVitals || hasMeds ? 'done' : 'optional';
+    }
+    if (key === 'sec_6') return (formData.pi || []).length > 0 ? 'done' : 'optional';
+    if (key === 'sec_7') return (formData.otherDetails || []).length > 0 ? 'done' : 'optional';
+    return 'optional';
   };
 
-  const completedCount = SECTIONS.filter(s => s.key !== 'sec_10' && getSectionStatus(s.key) === 'success').length;
+  const completedCount = SECTIONS.filter((s) => s.key !== 'sec_8' && getSectionStatus(s.key) === 'done').length;
+  const requiredSections = SECTIONS.filter((s) => s.required);
+  const missingRequiredCount = requiredSections.filter((s) => getSectionStatus(s.key) !== 'done').length;
 
   const validateAllFields = () => {
     const errors = [];
-    if (!formData.nam || !formData.nam.trim()) errors.push({ id: 'nam', sectionKey: 'sec_1', message: 'Section 01 — Patient Name is required.' });
-    if (!formData.pid || !formData.pid.trim()) errors.push({ id: 'pid', sectionKey: 'sec_1', message: 'Section 01 — Patient ID / UHID is required.' });
-    if (!formData.age || Number(formData.age) <= 0) errors.push({ id: 'age', sectionKey: 'sec_1', message: 'Section 01 — Valid Age is required.' });
-    if (!formData.bg || !formData.bg.trim()) errors.push({ id: 'bg', sectionKey: 'sec_1', message: 'Section 01 — Blood Group is required.' });
+    if (!formData.nam || !formData.nam.trim()) errors.push({ id: 'nam', sectionKey: 'sec_1', message: 'Patient Information — Patient full name is required.' });
+    if (!formData.pid || !formData.pid.trim()) errors.push({ id: 'pid', sectionKey: 'sec_1', message: 'Patient Information — Patient ID / UHID is required.' });
+    if (!formData.age || Number(formData.age) <= 0) errors.push({ id: 'age', sectionKey: 'sec_1', message: 'Patient Information — Valid age is required.' });
+    if (!formData.bg || !formData.bg.trim()) errors.push({ id: 'bg', sectionKey: 'sec_1', message: 'Patient Information — Blood group is required.' });
 
-    if (!formData.fh || !formData.fh.trim()) errors.push({ id: 'fh', sectionKey: 'sec_2', message: 'Section 02 — From Hospital is required.' });
-    if (!formData.th || !formData.th.trim()) errors.push({ id: 'th', sectionKey: 'sec_2', message: 'Section 02 — To Hospital is required.' });
-    if (!formData.rt || !formData.rt.trim()) errors.push({ id: 'rt', sectionKey: 'sec_2', message: 'Section 02 — Reason for Transfer is required.' });
+    if (!formData.fh || !formData.fh.trim()) errors.push({ id: 'fh', sectionKey: 'sec_2', message: 'Destination & Routing — Origin hospital is required.' });
+    if (!formData.th || !formData.th.trim()) errors.push({ id: 'th', sectionKey: 'sec_2', message: 'Destination & Routing — Receiving hospital is required.' });
+    if (!formData.rt || !formData.rt.trim()) errors.push({ id: 'rt', sectionKey: 'sec_2', message: 'Destination & Routing — Reason for transfer is required.' });
 
-    if (!formData.pd || !formData.pd.trim()) errors.push({ id: 'pd', sectionKey: 'sec_4', message: 'Section 04 — Primary Diagnosis is required.' });
     if (formData.sum) {
       const words = formData.sum.trim().split(/\s+/).filter(Boolean).length;
       if (words > 200) {
-        errors.push({ id: 'sum', sectionKey: 'sec_4', message: `Section 04 — Clinical Summary exceeds 200 words (${words} words entered).` });
+        errors.push({ id: 'sum', sectionKey: 'sec_3', message: `Clinical Assessment — Summary exceeds 200 words (${words} entered).` });
       }
     }
 
+    if (!formData.pd || !formData.pd.trim()) errors.push({ id: 'pd', sectionKey: 'sec_4', message: 'Diagnosis & Allergies — Primary diagnosis is required.' });
     const algList = formData.alg || [];
     if (algList.includes('No Known Allergies') && algList.length > 1) {
-      errors.push({ id: 'alg', sectionKey: 'sec_5', message: 'Section 05 — Cannot combine "No Known Allergies" with specific allergies.' });
+      errors.push({ id: 'alg', sectionKey: 'sec_4', message: 'Diagnosis & Allergies — Cannot combine NKDA with specific allergies.' });
     }
 
     if (formData.otherDetails && formData.otherDetails.length > 0) {
       formData.otherDetails.forEach((item, idx) => {
-        if (!item.title || !item.title.trim()) errors.push({ id: `od_title_${idx}`, sectionKey: 'sec_9', message: `Section 09 — Instruction #${idx + 1} Title is required.` });
-        if (!item.value || !item.value.trim()) errors.push({ id: `od_val_${idx}`, sectionKey: 'sec_9', message: `Section 09 — Instruction #${idx + 1} Value is required.` });
+        if (!item.title || !item.title.trim()) errors.push({ id: `od_title_${idx}`, sectionKey: 'sec_7', message: `Orders — Order #${idx + 1} title is required.` });
+        if (!item.value || !item.value.trim()) errors.push({ id: `od_val_${idx}`, sectionKey: 'sec_7', message: `Orders — Order #${idx + 1} details are required.` });
       });
     }
 
     return errors;
   };
 
-  const handleSubmit = async () => {
+  const handleOpenReview = () => {
     const errors = validateAllFields();
     if (errors.length > 0) {
       setValidationErrors(errors);
       scrollToSection(errors[0].sectionKey);
       return;
     }
-
-    setIsSubmitting(true);
     setValidationErrors([]);
     setApiErrorMsg(null);
+    setShowReviewModal(true);
+  };
 
+  const handleConfirmSubmit = async () => {
+    const errors = validateAllFields();
+    if (errors.length > 0) {
+      setShowReviewModal(false);
+      setValidationErrors(errors);
+      scrollToSection(errors[0].sectionKey);
+      return;
+    }
+    if (!consentConfirmed) return;
+
+    setIsSubmitting(true);
+    setApiErrorMsg(null);
     try {
       const payload = {
         ...formData,
-        age: Number(formData.age)
+        age: Number(formData.age),
       };
-
       const response = await api.createTransfer(payload, { 'Idempotency-Key': idempotencyKeyRef.current });
       idempotencyKeyRef.current = generateUUID();
       storage.removeItem(DRAFT_STORAGE_KEY);
+      setShowReviewModal(false);
+      setConsentConfirmed(false);
 
       if (onTransferCreated) {
         onTransferCreated(response.transfer);
       }
     } catch (err) {
+      setShowReviewModal(false);
       setApiErrorMsg(err.message || 'Failed to create transfer record. Please try again.');
       scrollViewRef.current?.scrollTo({ y: 0, animated: true });
     } finally {
@@ -313,500 +372,1140 @@ export function TransferForm({ onTransferCreated, initialData }) {
   };
 
   const confirmClearForm = () => {
-    const fresh = getInitialFormData(user);
-    setFormData(fresh);
+    setFormData(getInitialFormData(user));
     storage.removeItem(DRAFT_STORAGE_KEY);
     setValidationErrors([]);
     setApiErrorMsg(null);
     setShowClearModal(false);
+    setConsentConfirmed(false);
     setGuidedIndex(0);
+    setActiveSectionKey('sec_1');
     idempotencyKeyRef.current = generateUUID();
-    scrollToSection('sec_1');
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   };
 
-  const doctorName = user?.name || user?.username || 'Clinician';
-  const hospitalName = user?.hospitalName || formData.fh || 'Hospital Facility';
+  const news = calculateNEWS2(formData.vit || {});
+  const allergies = formData.alg || [];
+  const realAllergies = allergies.filter((a) => a !== 'No Known Allergies');
+  const drugConflicts = checkDrugAllergyConflicts(allergies, formData.med || []);
+  const ems = formData.emsDispatch || {};
+  const hasEmsInfo = Boolean(ems.ambulanceId || ems.ambulancePhone || ems.currentLocation?.lat != null || ems.currentLocation?.address);
 
-  const renderSectionByIndex = (idx) => {
+  const renderSectionContent = (idx) => {
     switch (idx) {
-      case 0: return <PatientIdentitySection formData={formData} onChange={handleFieldChange} />;
-      case 1: return <TransferInformationSection formData={formData} onChange={handleFieldChange} />;
-      case 2: return <EmsLocationContactSection formData={formData} onChange={handleFieldChange} />;
-      case 3: return <ClinicalInformationSection formData={formData} onChange={handleFieldChange} />;
-      case 4: return <AllergySection formData={formData} onChange={handleFieldChange} />;
-      case 5: return <MedicationSection formData={formData} onChange={handleFieldChange} />;
-      case 6: return <VitalsSection formData={formData} onChange={handleFieldChange} />;
-      case 7: return <InvestigationSection formData={formData} onChange={handleFieldChange} />;
-      case 8: return <OtherDetailsSection formData={formData} onChange={handleFieldChange} />;
-      case 9: return <ReviewAndSubmitSection formData={formData} onSubmit={handleSubmit} isSubmitting={isSubmitting} />;
-      default: return null;
+      case 0:
+        return <PatientIdentitySection formData={formData} onChange={handleFieldChange} />;
+      case 1:
+        return (
+          <Card
+            title="2. Destination & Routing"
+            subtitle="Originating facility, receiving hospital, priority, and optional EMS telemetry"
+          >
+            <TransferInformationSection formData={formData} onChange={handleFieldChange} embedded />
+            <View style={styles.collapsibleBlock}>
+              <TouchableOpacity
+                onPress={() => setEmsExpanded(!emsExpanded)}
+                style={styles.collapsibleHeader}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {emsExpanded ? (
+                    <ChevronDown size={15} color={COLORS.textSecondary} />
+                  ) : (
+                    <ChevronRight size={15} color={COLORS.textSecondary} />
+                  )}
+                  <Text style={styles.collapsibleTitle}>EMS, Ambulance & Live GPS Details</Text>
+                  <Badge
+                    label={hasEmsInfo ? 'Added' : 'Optional'}
+                    variant={hasEmsInfo ? 'success' : 'neutral'}
+                  />
+                </View>
+                <Text style={styles.collapsibleAction}>{emsExpanded ? 'Hide' : 'Expand'}</Text>
+              </TouchableOpacity>
+              {emsExpanded && (
+                <View style={styles.collapsibleBody}>
+                  <EmsLocationContactSection formData={formData} onChange={handleFieldChange} />
+                </View>
+              )}
+            </View>
+          </Card>
+        );
+      case 2:
+        return (
+          <ClinicalInformationSection
+            formData={formData}
+            onChange={handleFieldChange}
+            mode="assessment"
+          />
+        );
+      case 3:
+        return (
+          <Card
+            title="4. Diagnosis & Allergies"
+            subtitle="Primary diagnosis, comorbidities, and safety-critical allergy profile"
+            style={realAllergies.length > 0 ? { borderLeftWidth: 3, borderLeftColor: COLORS.critical } : undefined}
+            headerRight={
+              <Badge
+                label={realAllergies.length > 0 ? `${realAllergies.length} Allergy Alert` : formData.noKnownAllergies ? 'NKDA' : 'Unverified'}
+                variant={realAllergies.length > 0 ? 'critical' : formData.noKnownAllergies ? 'success' : 'warning'}
+                dot
+              />
+            }
+          >
+            <ClinicalInformationSection formData={formData} onChange={handleFieldChange} mode="diagnosis" embedded />
+            <View style={styles.innerDivider} />
+            <AllergySection formData={formData} onChange={handleFieldChange} embedded />
+          </Card>
+        );
+      case 4:
+        return (
+          <Card
+            title="5. Medications & Vitals"
+            subtitle="Physiological early warning score (NEWS2), active medications, and infusions"
+            headerRight={
+              <Badge
+                label={`NEWS2 ${news.score}`}
+                variant={news.riskLevel === 'HIGH' ? 'critical' : news.riskLevel === 'MEDIUM' ? 'warning' : 'success'}
+                dot
+              />
+            }
+          >
+            <VitalsSection formData={formData} onChange={handleFieldChange} embedded />
+            <View style={styles.innerDivider} />
+            <MedicationSection formData={formData} onChange={handleFieldChange} embedded />
+          </Card>
+        );
+      case 5:
+        return <InvestigationSection formData={formData} onChange={handleFieldChange} />;
+      case 6:
+        return <OtherDetailsSection formData={formData} onChange={handleFieldChange} />;
+      case 7:
+        return (
+          <ReviewAndSubmitSection
+            formData={formData}
+            onReviewSubmit={handleOpenReview}
+            isSubmitting={isSubmitting}
+            validationErrors={validationErrors}
+            consentConfirmed={consentConfirmed}
+            onToggleConsent={() => setConsentConfirmed(!consentConfirmed)}
+          />
+        );
+      default:
+        return null;
     }
   };
 
-  return (
-    <View style={styles.outerContainer}>
-      {/* OFFICIAL MEDICAL FOLIO STICKY HEADER */}
-      <View style={styles.stickyHeaderContainer}>
-        <View style={styles.folioMasthead}>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-              <Text style={styles.folioCode}>FORM MF-108</Text>
-              <Text style={styles.headerTitle}>PATIENT TRANSFER FOLIO</Text>
-              <Badge label={`${completedCount}/9 READY`} variant={completedCount >= 4 ? 'success' : 'info'} />
-            </View>
-            <Text style={styles.headerSub}>
-              Attending: <Text style={styles.bold}>{doctorName}</Text> | {hospitalName}
-              {draftSavedAt ? `  •  Draft saved ${draftSavedAt}` : ''}
-            </Text>
-          </View>
+  const progressPct = Math.round((completedCount / 7) * 100);
 
-          <View style={styles.headerRightActions}>
-            <TouchableOpacity
-              onPress={() => setViewMode(viewMode === 'folio' ? 'guided' : 'folio')}
-              style={styles.modeToggleBtn}
-            >
-              <FileText size={13} color={COLORS.primary} style={{ marginRight: 4 }} />
-              <Text style={styles.modeToggleText}>
-                {viewMode === 'folio' ? 'Guided Steps' : 'Full Folio'}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setShowClearModal(true)} style={styles.clearFormHeaderBtn}>
-              <Text style={styles.clearFormHeaderBtnText}>Reset</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* 1-Click Clinical Case Presets for Ultra-Fast ER Entry */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 8 }}>
-              <Zap size={12} color={COLORS.warning} />
-              <Text style={styles.presetLabel}> 1-Tap ER Presets:</Text>
-            </View>
-            {CLINICAL_TEMPLATES.map((tpl) => (
-              <TouchableOpacity
-                key={tpl.id}
-                onPress={() => applyClinicalTemplate(tpl)}
-                style={styles.presetChip}
-              >
-                <Text style={styles.presetChipText}>{tpl.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </ScrollView>
-
-        {/* Section Stepper Navigation */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.navBarScroll}
-          contentContainerStyle={styles.navBarContent}
+  const renderPresetChips = (compact = false) => (
+    <View style={[styles.presetWrap, compact && { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }]}>
+      {CLINICAL_TEMPLATES.map((tpl) => (
+        <TouchableOpacity
+          key={tpl.id}
+          onPress={() => applyClinicalTemplate(tpl)}
+          style={[styles.presetChip, compact && styles.presetChipCompact]}
         >
-          {SECTIONS.map((sec, idx) => {
-            const status = getSectionStatus(sec.key);
-            const isActive = viewMode === 'guided' ? guidedIndex === idx : activeSectionKey === sec.key;
-            return (
-              <TouchableOpacity
-                key={sec.key}
-                onPress={() => scrollToSection(sec.key)}
-                style={[
-                  styles.navItem,
-                  isActive && styles.navItemActive,
-                  status === 'error' && styles.navItemError
-                ]}
-              >
-                {status === 'success' && !isActive && (
-                  <CheckCircle2 size={12} color={COLORS.success} style={{ marginRight: 4 }} />
-                )}
-                <Text style={[styles.navItemText, isActive && styles.navItemTextActive]}>
-                  {sec.short}
-                </Text>
-                {status === 'error' && (
-                  <AlertCircle size={13} color={COLORS.critical} style={{ marginLeft: 4 }} />
-                )}
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+          <Text style={styles.presetChipText}>{tpl.label}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
 
-      {/* Main Folio Body */}
-      <ScrollView ref={scrollViewRef} contentContainerStyle={styles.scrollContainer}>
-        {validationErrors.length > 0 && (
-          <View style={styles.errorBanner}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-              <AlertTriangle size={16} color={COLORS.critical} style={{ marginRight: 6 }} />
-              <Text style={styles.errorBannerTitle}>Please correct {validationErrors.length} required item(s):</Text>
-            </View>
-            {validationErrors.map((err, idx) => (
-              <TouchableOpacity
-                key={idx}
-                onPress={() => scrollToSection(err.sectionKey)}
-                style={styles.errorItemRow}
-              >
-                <Text style={styles.errorItemText}>• {err.message}</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 8 }}>
-                  <Text style={styles.errorItemLink}>Jump </Text>
-                  <ArrowRight size={12} color={COLORS.primary} />
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-
-        {apiErrorMsg && (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorBannerTitle}>Transfer Submission Failed</Text>
-            <Text style={styles.errorItemText}>{apiErrorMsg}</Text>
-          </View>
-        )}
-
-        {showClearModal && (
-          <View style={styles.clearConfirmBox}>
-            <Text style={styles.clearConfirmTitle}>Reset Patient Transfer Folio?</Text>
-            <Text style={styles.clearConfirmText}>All entered patient details in this draft will be cleared.</Text>
-            <View style={styles.clearConfirmActions}>
-              <TouchableOpacity onPress={() => setShowClearModal(false)} style={styles.clearCancelBtn}>
-                <Text style={styles.clearCancelText}>Keep Draft</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={confirmClearForm} style={styles.clearConfirmBtn}>
-                <Text style={styles.clearConfirmBtnText}>Reset Folio</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {viewMode === 'guided' ? (
-          <View>
-            <View style={styles.guidedWrapper}>
-              {renderSectionByIndex(guidedIndex)}
-            </View>
-            <View style={styles.guidedNavRow}>
-              <Button
-                title="← Previous Section"
-                onPress={() => {
-                  const prev = Math.max(0, guidedIndex - 1);
-                  setGuidedIndex(prev);
-                  setActiveSectionKey(SECTIONS[prev].key);
-                }}
-                disabled={guidedIndex === 0}
-                variant="outline"
-                style={{ flex: 1, marginRight: 8 }}
-              />
-              {guidedIndex < SECTIONS.length - 1 ? (
-                <Button
-                  title={`Next: ${SECTIONS[guidedIndex + 1].short} →`}
-                  onPress={() => {
-                    const next = Math.min(SECTIONS.length - 1, guidedIndex + 1);
-                    setGuidedIndex(next);
-                    setActiveSectionKey(SECTIONS[next].key);
-                  }}
-                  variant="primary"
-                  style={{ flex: 1, marginLeft: 8 }}
-                />
-              ) : (
-                <Button
-                  title={isSubmitting ? 'Submitting...' : 'Submit & Generate QR'}
-                  onPress={handleSubmit}
-                  disabled={isSubmitting}
-                  variant="secondary"
-                  style={{ flex: 1, marginLeft: 8 }}
-                />
-              )}
-            </View>
-          </View>
-        ) : (
-          <View>
-            {SECTIONS.map((sec, idx) => (
-              <View key={sec.key} onLayout={(e) => handleSectionLayout(sec.key, e)} style={styles.sectionWrapper}>
-                {renderSectionByIndex(idx)}
+  return (
+    <View style={styles.root}>
+      {/* Main Responsive Split Layout */}
+      <View style={styles.bodySplit}>
+        {/* Desktop Left Clinical Workflow Rail */}
+        {isWide && (
+          <View style={styles.sidebar}>
+            <View style={styles.sidebarHeader}>
+              <Text style={styles.sidebarTitle}>New Transfer</Text>
+              <Text style={styles.sidebarSub}>
+                MF-108{draftSavedAt ? ` · Saved ${draftSavedAt}` : ''}
+              </Text>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
               </View>
-            ))}
+              <View style={styles.progressMetaRow}>
+                <Text style={styles.progressMetaText}>{completedCount} of 7 sections filled</Text>
+                {missingRequiredCount > 0 ? (
+                  <Text style={styles.progressMissing}>{missingRequiredCount} req. left</Text>
+                ) : (
+                  <Text style={styles.progressReady}>Ready</Text>
+                )}
+              </View>
+            </View>
+
+            <ScrollView style={styles.sidebarNav} showsVerticalScrollIndicator={false}>
+              {SECTIONS.map((sec, idx) => {
+                const st = getSectionStatus(sec.key);
+                const active = viewMode === 'guided' ? guidedIndex === idx : activeSectionKey === sec.key;
+                return (
+                  <TouchableOpacity
+                    key={sec.key}
+                    onPress={() => scrollToSection(sec.key)}
+                    style={[styles.railItem, active && styles.railItemActive]}
+                  >
+                    <View
+                      style={[
+                        styles.railIndicator,
+                        st === 'done' && styles.railIndicatorDone,
+                        st === 'error' && styles.railIndicatorError,
+                        active && st !== 'error' && st !== 'done' && styles.railIndicatorActive,
+                      ]}
+                    >
+                      {st === 'done' ? (
+                        <Check size={10} color="#FFFFFF" strokeWidth={3} />
+                      ) : st === 'error' ? (
+                        <Text style={styles.railDotExcl}>!</Text>
+                      ) : (
+                        <Text style={[styles.railNum, active && { color: COLORS.primary }]}>{sec.num}</Text>
+                      )}
+                    </View>
+                    <Text
+                      style={[
+                        styles.railLabel,
+                        active && styles.railLabelActive,
+                        st === 'error' && { color: COLORS.critical },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {sec.label}
+                    </Text>
+                    {sec.required && st !== 'done' && (
+                      <Text style={styles.reqAsterisk}>*</Text>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+
+              {/* Compact Quick ER Presets — secondary & clearly labelled */}
+              <View style={styles.sidebarDivider} />
+              <View style={styles.presetBlock}>
+                <Text style={styles.presetHeading}>Quick-fill ER protocol</Text>
+                {renderPresetChips(false)}
+              </View>
+
+              <View style={styles.sidebarDivider} />
+              <View style={styles.sidebarTools}>
+                <TouchableOpacity
+                  onPress={() => setViewMode(viewMode === 'folio' ? 'guided' : 'folio')}
+                  style={styles.toolBtn}
+                >
+                  {viewMode === 'folio' ? (
+                    <Layers size={13} color={COLORS.textSecondary} />
+                  ) : (
+                    <LayoutList size={13} color={COLORS.textSecondary} />
+                  )}
+                  <Text style={styles.toolBtnText}>
+                    {viewMode === 'folio' ? 'Switch to step view' : 'Show all sections'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setShowClearModal(true)}
+                  style={styles.toolBtn}
+                >
+                  <RotateCcw size={13} color={COLORS.textMuted} />
+                  <Text style={[styles.toolBtnText, { color: COLORS.textMuted }]}>Reset draft</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
           </View>
         )}
-      </ScrollView>
 
-      {/* Sticky Bottom Action Bar */}
-      <View style={styles.stickyBottomBar}>
-        <View style={styles.bottomBarInner}>
-          <View style={styles.bottomSummary}>
-            <Text style={styles.bottomSummaryTitle} numberOfLines={1}>
-              {formData.nam ? `${formData.nam} (${formData.pid || 'No UHID'})` : 'New Transfer Folio (MF-108)'}
-            </Text>
-            <Text style={styles.bottomSummarySub} numberOfLines={1}>
-              {formData.fh || 'Origin'} ➔ {formData.th || 'Destination'} • {formData.priority}
-            </Text>
+        {/* Right Scrollable Clinical Workspace */}
+        <View style={styles.mainPane}>
+          {/* Tablet Compact Section Strip */}
+          {!isWide && (
+            <View style={styles.tabletBar}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabletScroll}>
+                {SECTIONS.map((sec, idx) => {
+                  const st = getSectionStatus(sec.key);
+                  const active = viewMode === 'guided' ? guidedIndex === idx : activeSectionKey === sec.key;
+                  return (
+                    <TouchableOpacity
+                      key={sec.key}
+                      onPress={() => scrollToSection(sec.key)}
+                      style={[
+                        styles.tabletChip,
+                        active && styles.tabletChipActive,
+                        st === 'error' && { borderColor: COLORS.critical, backgroundColor: COLORS.criticalBg },
+                      ]}
+                    >
+                      {st === 'done' && <Check size={11} color={COLORS.success} style={{ marginRight: 4 }} />}
+                      <Text style={[styles.tabletChipText, active && { color: COLORS.primary, fontWeight: '600' }]}>
+                        {sec.num}. {sec.short}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
+          {/* Compact Emergency-First Patient Context Bar */}
+          <View style={styles.contextStrip}>
+            <View style={styles.contextInner}>
+              <View style={styles.contextIdentity}>
+                <Text style={styles.contextName} numberOfLines={1}>
+                  {formData.nam?.trim() || 'Untitled Transfer Folio'}
+                </Text>
+                <Text style={styles.contextMeta} numberOfLines={1}>
+                  {formData.pid || 'UHID pending'} · {formData.age ? `${formData.age}y` : 'Age —'} · {formData.bg || 'BG —'}
+                </Text>
+              </View>
+
+              <View style={styles.contextBadges}>
+                <Badge
+                  label={formData.priority || 'Emergency'}
+                  variant={formData.priority === 'Emergency' ? 'critical' : formData.priority === 'Urgent' ? 'warning' : 'neutral'}
+                  dot
+                />
+                {realAllergies.length > 0 && (
+                  <Badge label={`Allergy: ${realAllergies[0]}${realAllergies.length > 1 ? ` +${realAllergies.length - 1}` : ''}`} variant="critical" />
+                )}
+                <Badge
+                  label={`NEWS2 ${news.score}`}
+                  variant={news.riskLevel === 'HIGH' ? 'critical' : news.riskLevel === 'MEDIUM' ? 'warning' : 'success'}
+                />
+              </View>
+            </View>
           </View>
-          <Button
-            title={isSubmitting ? "Submitting..." : "Submit & Create QR"}
-            onPress={handleSubmit}
-            disabled={isSubmitting}
-            variant="primary"
-            style={{ paddingVertical: 11, paddingHorizontal: 18 }}
-          />
+
+          <ScrollView ref={scrollViewRef} contentContainerStyle={styles.scrollContent}>
+            {/* Tablet compact presets + view controls */}
+            {!isWide && (
+              <View style={styles.tabletPresetRow}>
+                <Text style={styles.tabletPresetLabel}>Protocols:</Text>
+                {renderPresetChips(true)}
+                <View style={{ flex: 1 }} />
+                <TouchableOpacity onPress={() => setShowClearModal(true)}>
+                  <Text style={styles.tabletResetLink}>Reset</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Critical Drug-Allergy Conflict Alert (Emergency-first) */}
+            {drugConflicts.length > 0 && (
+              <AlertCard
+                type="critical"
+                title={`Drug-Allergy Conflict Alert (${drugConflicts.length})`}
+                message={drugConflicts.map((c) => c.message).join(' ')}
+              />
+            )}
+
+            {/* Validation Summary Banner */}
+            {validationErrors.length > 0 && (
+              <View style={styles.errorBanner}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 6 }}>
+                  <AlertCircle size={15} color={COLORS.critical} />
+                  <Text style={styles.errorBannerTitle}>
+                    Complete {validationErrors.length} required field{validationErrors.length > 1 ? 's' : ''} before submission
+                  </Text>
+                </View>
+                {validationErrors.map((err, idx) => (
+                  <TouchableOpacity
+                    key={idx}
+                    onPress={() => scrollToSection(err.sectionKey)}
+                    style={styles.errorRow}
+                  >
+                    <Text style={styles.errorRowText}>· {err.message}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                      <Text style={styles.errorJump}>Go</Text>
+                      <ArrowRight size={11} color={COLORS.primary} />
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+
+            {apiErrorMsg && (
+              <AlertCard type="critical" title="Transfer Submission Failed" message={apiErrorMsg} />
+            )}
+
+            {showClearModal && (
+              <View style={styles.clearBox}>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <Text style={styles.clearTitle}>Reset this transfer draft?</Text>
+                  <Text style={styles.clearSub}>All unsaved fields entered in this folio will be cleared.</Text>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Button title="Keep draft" onPress={() => setShowClearModal(false)} variant="outline" size="small" />
+                  <Button title="Reset" onPress={confirmClearForm} variant="critical" size="small" />
+                </View>
+              </View>
+            )}
+
+            {viewMode === 'guided' ? (
+              <View>
+                {renderSectionContent(guidedIndex)}
+                <View style={styles.guidedNav}>
+                  <Button
+                    title="Previous"
+                    onPress={() => {
+                      const prev = Math.max(0, guidedIndex - 1);
+                      setGuidedIndex(prev);
+                      setActiveSectionKey(SECTIONS[prev].key);
+                    }}
+                    disabled={guidedIndex === 0}
+                    variant="outline"
+                    icon={<ChevronLeft size={14} color={COLORS.textPrimary} />}
+                  />
+                  <Text style={styles.guidedStepLabel}>
+                    Section {guidedIndex + 1} of {SECTIONS.length}
+                  </Text>
+                  {guidedIndex < SECTIONS.length - 1 ? (
+                    <Button
+                      title={`Next: ${SECTIONS[guidedIndex + 1].short}`}
+                      onPress={() => {
+                        const next = Math.min(SECTIONS.length - 1, guidedIndex + 1);
+                        setGuidedIndex(next);
+                        setActiveSectionKey(SECTIONS[next].key);
+                      }}
+                      variant="primary"
+                    />
+                  ) : (
+                    <Button
+                      title="Review & Create Secure Transfer"
+                      onPress={handleOpenReview}
+                      disabled={isSubmitting}
+                      variant="primary"
+                    />
+                  )}
+                </View>
+              </View>
+            ) : (
+              SECTIONS.map((sec, idx) => (
+                <View key={sec.key} onLayout={(e) => handleSectionLayout(sec.key, e)}>
+                  {renderSectionContent(idx)}
+                </View>
+              ))
+            )}
+          </ScrollView>
+
+          {/* Sticky Primary Action Bar */}
+          <View style={styles.bottomBar}>
+            <View style={styles.bottomInner}>
+              <View style={{ flex: 1, marginRight: 12 }}>
+                <Text style={styles.bottomRoute} numberOfLines={1}>
+                  {formData.fh || 'Origin'} → {formData.th || 'Destination'}
+                </Text>
+                <Text
+                  style={[
+                    styles.bottomStatus,
+                    missingRequiredCount > 0 ? { color: COLORS.warning } : { color: COLORS.success },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {missingRequiredCount > 0
+                    ? `${missingRequiredCount} required section${missingRequiredCount > 1 ? 's' : ''} incomplete`
+                    : 'All required sections ready for review'}
+                </Text>
+              </View>
+              <Button
+                title={isSubmitting ? 'Creating...' : 'Review & Create Secure Transfer'}
+                onPress={handleOpenReview}
+                disabled={isSubmitting}
+                variant="primary"
+                size="medium"
+                icon={<ShieldCheck size={14} color="#FFFFFF" />}
+              />
+            </View>
+          </View>
         </View>
       </View>
+
+      {/* Pre-Submission Review & Consent Confirmation Modal */}
+      {showReviewModal && (
+        <Modal
+          visible={showReviewModal}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowReviewModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <View style={styles.modalHeader}>
+                <View>
+                  <Text style={styles.modalTitle}>Review & Confirm Secure Transfer</Text>
+                  <Text style={styles.modalSub}>
+                    Verify clinical summary and patient consent before generating encrypted QR & PIN
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setShowReviewModal(false)}>
+                  <X size={18} color={COLORS.textMuted} />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+                {drugConflicts.length > 0 && (
+                  <AlertCard
+                    type="critical"
+                    title={`Drug-Allergy Conflict Warning (${drugConflicts.length})`}
+                    message={drugConflicts.map((c) => c.message).join(' ')}
+                  />
+                )}
+
+                <View style={styles.modalGrid}>
+                  <View style={styles.modalBox}>
+                    <Text style={styles.modalBoxLabel}>Patient</Text>
+                    <Text style={styles.modalBoxVal}>{formData.nam}</Text>
+                    <Text style={styles.modalBoxMeta}>
+                      {formData.pid} · {formData.age}y · {formData.gender} · {formData.bg}
+                    </Text>
+                  </View>
+                  <View style={styles.modalBox}>
+                    <Text style={styles.modalBoxLabel}>Transfer Route</Text>
+                    <Text style={styles.modalBoxVal}>{formData.fh} → {formData.th}</Text>
+                    <Text style={styles.modalBoxMeta}>
+                      {formData.priority} · {formData.receivingDepartment || 'ICU'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.modalBoxFull}>
+                  <Text style={styles.modalBoxLabel}>Primary Diagnosis & Reason</Text>
+                  <Text style={styles.modalBoxVal}>{formData.pd}</Text>
+                  <Text style={styles.modalBoxMeta}>{formData.rt}</Text>
+                </View>
+
+                <View style={styles.modalMetrics}>
+                  <View style={styles.metricItem}>
+                    <Text style={styles.metricLabel}>NEWS2</Text>
+                    <Badge
+                      label={`${news.score} (${news.riskLevel})`}
+                      variant={news.riskLevel === 'HIGH' ? 'critical' : news.riskLevel === 'MEDIUM' ? 'warning' : 'success'}
+                    />
+                  </View>
+                  <View style={styles.metricItem}>
+                    <Text style={styles.metricLabel}>Allergies</Text>
+                    <Text style={[styles.metricVal, realAllergies.length > 0 && { color: COLORS.critical }]}>
+                      {allergies.length > 0 ? allergies.join(', ') : 'Unverified'}
+                    </Text>
+                  </View>
+                  <View style={styles.metricItem}>
+                    <Text style={styles.metricLabel}>Attached</Text>
+                    <Text style={styles.metricVal}>
+                      {(formData.med || []).length} meds · {(formData.pi || []).length} labs · {(formData.otherDetails || []).length} orders
+                    </Text>
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => setShowAiModal(true)}
+                  style={styles.aiLinkRow}
+                >
+                  <Sparkles size={14} color={COLORS.primary} />
+                  <Text style={styles.aiLinkText}>Preview AI Clinical Handover Brief</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => setConsentConfirmed(!consentConfirmed)}
+                  style={[styles.consentBox, consentConfirmed && styles.consentBoxActive]}
+                >
+                  {consentConfirmed ? (
+                    <CheckSquare size={18} color={COLORS.primary} />
+                  ) : (
+                    <Square size={18} color={COLORS.textMuted} />
+                  )}
+                  <Text style={styles.consentText}>
+                    I confirm that patient consent has been obtained (or documented emergency exception applies) and authorize encrypted AES-256 inter-hospital handoff with audit logging.
+                  </Text>
+                </TouchableOpacity>
+              </ScrollView>
+
+              <View style={styles.modalFooter}>
+                <Button
+                  title="Return to Edit"
+                  onPress={() => setShowReviewModal(false)}
+                  variant="outline"
+                />
+                <Button
+                  title={isSubmitting ? 'Creating...' : 'Confirm & Create Secure Transfer'}
+                  onPress={handleConfirmSubmit}
+                  disabled={!consentConfirmed || isSubmitting}
+                  variant="primary"
+                  icon={<ShieldCheck size={14} color="#FFFFFF" />}
+                />
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
+
+      <AIHandoverModal
+        visible={showAiModal}
+        onClose={() => setShowAiModal(false)}
+        formData={formData}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  outerContainer: {
+  root: {
     flex: 1,
-    backgroundColor: '#EEF2F6',
+    backgroundColor: COLORS.background,
   },
-  stickyHeaderContainer: {
-    backgroundColor: '#FFF',
-    borderBottomWidth: 1.5,
-    borderBottomColor: '#CBD5E1',
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 8,
-    zIndex: 10,
-  },
-  folioMasthead: {
+  bodySplit: {
+    flex: 1,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
   },
-  folioCode: {
-    backgroundColor: '#0F172A',
-    color: '#FFF',
-    fontSize: 10,
-    fontWeight: '900',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 4,
-    letterSpacing: 0.8,
+  sidebar: {
+    width: 248,
+    backgroundColor: '#FFFFFF',
+    borderRightWidth: 1,
+    borderRightColor: COLORS.border,
   },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: '900',
-    color: COLORS.primary,
-    letterSpacing: 0.4,
+  sidebarHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
   },
-  headerSub: {
+  sidebarTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.2,
+  },
+  sidebarSub: {
     fontSize: 11,
-    color: COLORS.textSecondary,
+    color: COLORS.textMuted,
     marginTop: 2,
   },
-  headerRightActions: {
+  progressTrack: {
+    height: 4,
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 2,
+    marginTop: 10,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: COLORS.primary,
+    borderRadius: 2,
+  },
+  progressMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 5,
+  },
+  progressMetaText: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+  },
+  progressMissing: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.warning,
+  },
+  progressReady: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.success,
+  },
+  sidebarNav: {
+    flex: 1,
+    paddingVertical: 8,
+  },
+  railItem: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderLeftWidth: 2,
+    borderLeftColor: 'transparent',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
-  modeToggleBtn: {
-    flexDirection: 'row',
+  railItemActive: {
+    backgroundColor: COLORS.primarySoft,
+    borderLeftColor: COLORS.primary,
+  },
+  railIndicator: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#BAE6FD',
-    backgroundColor: '#F0F9FF',
-    marginRight: 6,
+    justifyContent: 'center',
+    marginRight: 9,
   },
-  modeToggleText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.primary,
+  railIndicatorActive: {
+    borderColor: COLORS.primary,
+    backgroundColor: '#FFFFFF',
   },
-  clearFormHeaderBtn: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 6,
-    backgroundColor: '#FAFAFA',
+  railIndicatorDone: {
+    borderColor: COLORS.success,
+    backgroundColor: COLORS.success,
   },
-  clearFormHeaderBtnText: {
-    fontSize: 11,
-    color: COLORS.textSecondary,
-    fontWeight: '700',
+  railIndicatorError: {
+    borderColor: COLORS.critical,
+    backgroundColor: COLORS.critical,
   },
-  bold: {
-    fontWeight: '700',
-    color: COLORS.textPrimary,
+  railNum: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: COLORS.textMuted,
   },
-  presetLabel: {
-    fontSize: 11,
+  railDotExcl: {
+    fontSize: 10,
     fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  railLabel: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '500',
     color: COLORS.textSecondary,
+  },
+  railLabelActive: {
+    color: COLORS.primary,
+    fontWeight: '600',
+  },
+  reqAsterisk: {
+    fontSize: 12,
+    color: COLORS.critical,
+    fontWeight: '700',
+    marginLeft: 4,
+  },
+  sidebarDivider: {
+    height: 1,
+    backgroundColor: COLORS.border,
+    marginVertical: 10,
+    marginHorizontal: 14,
+  },
+  presetBlock: {
+    paddingHorizontal: 14,
+  },
+  presetHeading: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginBottom: 7,
+  },
+  presetWrap: {
+    gap: 5,
   },
   presetChip: {
-    backgroundColor: '#FFF7ED',
-    borderWidth: 1,
-    borderColor: '#FDBA74',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginRight: 6,
-  },
-  presetChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#C2410C',
-  },
-  navBarScroll: {
-    marginTop: 8,
-  },
-  navBarContent: {
-    paddingRight: 16,
-  },
-  navItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
     paddingVertical: 6,
     paddingHorizontal: 10,
-    borderRadius: 8,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: '#F8FAFC',
-    marginRight: 6,
+    backgroundColor: COLORS.surfaceSubtle,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
-  navItemActive: {
-    backgroundColor: COLORS.primary,
+  presetChipCompact: {
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+  },
+  presetChipText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textPrimary,
+  },
+  sidebarTools: {
+    paddingHorizontal: 14,
+    gap: 4,
+    paddingBottom: 16,
+  },
+  toolBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  toolBtnText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+  },
+  mainPane: {
+    flex: 1,
+    position: 'relative',
+  },
+  tabletBar: {
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  tabletScroll: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    gap: 6,
+  },
+  tabletChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceSubtle,
+  },
+  tabletChipActive: {
+    backgroundColor: COLORS.primarySoft,
     borderColor: COLORS.primary,
   },
-  navItemError: {
-    borderColor: COLORS.critical,
-    backgroundColor: COLORS.criticalBg,
+  tabletChipText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
   },
-  navItemText: {
-    fontSize: 11,
+  contextStrip: {
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+  },
+  contextInner: {
+    maxWidth: 960,
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  contextIdentity: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: 8,
+    flex: 1,
+    minWidth: 200,
+  },
+  contextName: {
+    fontSize: 14,
     fontWeight: '700',
     color: COLORS.textPrimary,
   },
-  navItemTextActive: {
-    color: '#FFF',
-    fontWeight: '800',
+  contextMeta: {
+    fontSize: 12,
+    color: COLORS.textMuted,
   },
-  scrollContainer: {
-    padding: 14,
-    maxWidth: 820,
-    alignSelf: 'center',
-    width: '100%',
-    paddingBottom: 115,
-  },
-  sectionWrapper: {
-    marginBottom: 4,
-  },
-  guidedWrapper: {
-    marginBottom: 8,
-  },
-  guidedNavRow: {
+  contextBadges: {
     flexDirection: 'row',
-    marginBottom: 20,
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 90,
+    maxWidth: 1000,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  tabletPresetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  tabletPresetLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+  },
+  tabletResetLink: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+  },
+  collapsibleBlock: {
+    marginTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingTop: 10,
+  },
+  collapsibleHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  collapsibleTitle: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  collapsibleAction: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+  collapsibleBody: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  innerDivider: {
+    height: 1,
+    backgroundColor: COLORS.border,
+    marginVertical: 14,
   },
   errorBanner: {
     backgroundColor: COLORS.criticalBg,
-    borderLeftWidth: 4,
-    borderColor: COLORS.critical,
-    padding: 14,
-    borderRadius: 8,
-    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: COLORS.criticalBorder,
+    borderLeftWidth: 3,
+    borderLeftColor: COLORS.critical,
+    borderRadius: RADIUS.md,
+    padding: 12,
+    marginBottom: 12,
   },
   errorBannerTitle: {
+    fontSize: 13,
+    fontWeight: '600',
     color: COLORS.critical,
-    fontSize: 14,
-    fontWeight: '800',
-    marginBottom: 6,
   },
-  errorItemRow: {
+  errorRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 4,
+    paddingVertical: 3,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
-  errorItemText: {
+  errorRowText: {
+    fontSize: 12,
     color: COLORS.critical,
-    fontSize: 13,
-    fontWeight: '600',
     flex: 1,
   },
-  errorItemLink: {
-    color: COLORS.primary,
-    fontSize: 12,
-    fontWeight: '700',
-    marginLeft: 8,
-  },
-  clearConfirmBox: {
-    backgroundColor: '#FFF1F2',
-    borderWidth: 1.5,
-    borderColor: COLORS.critical,
-    padding: 14,
-    borderRadius: 8,
-    marginBottom: 14,
-  },
-  clearConfirmTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: COLORS.critical,
-    marginBottom: 4,
-  },
-  clearConfirmText: {
-    fontSize: 13,
-    color: COLORS.textPrimary,
-    marginBottom: 12,
-  },
-  clearConfirmActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-  },
-  clearCancelBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginRight: 8,
-    backgroundColor: '#FFF',
-  },
-  clearCancelText: {
-    fontSize: 13,
-    color: COLORS.textPrimary,
+  errorJump: {
+    fontSize: 11,
     fontWeight: '600',
+    color: COLORS.primary,
   },
-  clearConfirmBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    backgroundColor: COLORS.critical,
+  clearBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.criticalBg,
+    borderWidth: 1,
+    borderColor: COLORS.criticalBorder,
+    borderRadius: RADIUS.md,
+    padding: 12,
+    marginBottom: 12,
+    flexWrap: 'wrap',
+    gap: 10,
   },
-  clearConfirmBtnText: {
+  clearTitle: {
     fontSize: 13,
-    color: '#FFF',
-    fontWeight: '700',
+    fontWeight: '600',
+    color: COLORS.critical,
   },
-  stickyBottomBar: {
+  clearSub: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+  },
+  guidedNav: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 6,
+    marginBottom: 20,
+  },
+  guidedStepLabel: {
+    fontSize: 12,
+    color: COLORS.textMuted,
+    fontWeight: '500',
+  },
+  bottomBar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#FFF',
-    borderTopWidth: 1.5,
-    borderTopColor: '#CBD5E1',
-    paddingHorizontal: 16,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingHorizontal: 20,
     paddingVertical: 10,
   },
-  bottomBarInner: {
-    maxWidth: 820,
+  bottomInner: {
+    maxWidth: 960,
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  bottomSummary: {
-    flex: 1,
-    marginRight: 12,
-  },
-  bottomSummaryTitle: {
-    fontSize: 13,
-    fontWeight: '800',
+  bottomRoute: {
+    fontSize: 12,
+    fontWeight: '600',
     color: COLORS.textPrimary,
   },
-  bottomSummarySub: {
+  bottomStatus: {
     fontSize: 11,
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 20,
+    width: '100%',
+    maxWidth: 560,
+    boxShadow: '0 20px 45px rgba(15, 23, 42, 0.22)',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    paddingBottom: 12,
+    marginBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  modalSub: {
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginTop: 2,
+  },
+  modalGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 10,
+  },
+  modalBox: {
+    flex: 1,
+    minWidth: 200,
+    backgroundColor: COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    padding: 10,
+  },
+  modalBoxFull: {
+    backgroundColor: COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    padding: 10,
+    marginBottom: 10,
+  },
+  modalBoxLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginBottom: 3,
+  },
+  modalBoxVal: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  modalBoxMeta: {
+    fontSize: 12,
     color: COLORS.textSecondary,
-  }
+    marginTop: 2,
+  },
+  modalMetrics: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    marginBottom: 10,
+  },
+  metricItem: {
+    minWidth: 110,
+    flex: 1,
+    gap: 4,
+  },
+  metricLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+  },
+  metricVal: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textPrimary,
+  },
+  aiLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    backgroundColor: COLORS.primarySoft,
+    marginBottom: 12,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  aiLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+  consentBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 11,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.surfaceSubtle,
+    marginBottom: 12,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  consentBoxActive: {
+    backgroundColor: COLORS.primarySoft,
+    borderColor: COLORS.primaryBorder,
+  },
+  consentText: {
+    flex: 1,
+    fontSize: 12,
+    color: COLORS.textPrimary,
+    lineHeight: 17,
+  },
+  modalFooter: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
 });

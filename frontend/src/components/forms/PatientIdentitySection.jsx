@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Card, Input, Badge } from '../ui/Controls';
-import { COLORS } from '../../constants/theme';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { Card, Input } from '../ui/Controls';
+import { COLORS, RADIUS } from '../../constants/theme';
 
 const GENDERS = ['Male', 'Female', 'Other'];
 const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'];
@@ -14,27 +14,28 @@ export function PatientIdentitySection({ formData, onChange }) {
 
   return (
     <Card
-      title="SECTION 01 // PATIENT DEMOGRAPHICS & IDENTITY"
-      subtitle="Verify patient identity, blood group & emergency family contact"
-      style={styles.folioCard}
-      headerRight={<Badge label="REQUIRED" variant="info" />}
+      title="1. Patient Information"
+      subtitle="Verify legal identity, blood group, and emergency contact"
     >
-      <Input
-        label="Patient Full Name"
-        required
-        value={formData.nam}
-        onChangeText={(txt) => onChange('nam', txt)}
-        placeholder="Full legal name (e.g. Rajesh Sharma)"
-        maxLength={150}
-        counterText={`${(formData.nam || '').length} / 150`}
-      />
-
-      <View style={styles.row}>
-        <View style={{ flex: 2, marginRight: 8 }}>
-          <View style={styles.uhidHeader}>
-            <Text style={styles.inlineLabel}>Patient ID / UHID <Text style={{ color: COLORS.critical }}>*</Text></Text>
-            <TouchableOpacity onPress={generateQuickPid} style={styles.autoBtn}>
-              <Text style={styles.autoBtnText}>⚡ Auto-Generate</Text>
+      <View style={styles.rowWrap}>
+        <View style={{ flex: 2, minWidth: 240 }}>
+          <Input
+            label="Patient full name"
+            required
+            value={formData.nam}
+            onChangeText={(txt) => onChange('nam', txt)}
+            placeholder="e.g. Rajesh Sharma"
+            maxLength={150}
+            counterText={`${(formData.nam || '').length}/150`}
+          />
+        </View>
+        <View style={{ flex: 1.3, minWidth: 180 }}>
+          <View style={styles.labelWithAction}>
+            <Text style={styles.fieldLabelInline}>
+              Patient ID / UHID <Text style={{ color: COLORS.critical }}>*</Text>
+            </Text>
+            <TouchableOpacity onPress={generateQuickPid} style={styles.inlineLinkBtn}>
+              <Text style={styles.inlineLinkText}>Generate</Text>
             </TouchableOpacity>
           </View>
           <Input
@@ -44,7 +45,7 @@ export function PatientIdentitySection({ formData, onChange }) {
             maxLength={64}
           />
         </View>
-        <View style={{ flex: 1, marginLeft: 4 }}>
+        <View style={{ width: 100 }}>
           <Input
             label="Age (yrs)"
             required
@@ -57,58 +58,66 @@ export function PatientIdentitySection({ formData, onChange }) {
         </View>
       </View>
 
-      {/* Quick Gender Selector */}
-      <Text style={styles.fieldLabel}>Gender</Text>
-      <View style={styles.pillRow}>
-        {GENDERS.map((g) => {
-          const selected = (formData.gender || 'Male') === g;
-          return (
-            <TouchableOpacity
-              key={g}
-              onPress={() => onChange('gender', g)}
-              style={[styles.genderPill, selected && styles.pillActive]}
-            >
-              <Text style={[styles.pillText, selected && styles.pillTextActive]}>{g}</Text>
-            </TouchableOpacity>
-          );
-        })}
+      <View style={styles.rowWrap}>
+        <View style={{ minWidth: 200, flex: 1 }}>
+          <Text style={styles.fieldLabel}>Sex / Gender</Text>
+          <View style={styles.segmentedRow}>
+            {GENDERS.map((g) => {
+              const selected = (formData.gender || 'Male') === g;
+              return (
+                <TouchableOpacity
+                  key={g}
+                  onPress={() => onChange('gender', g)}
+                  style={[styles.segOption, selected && styles.segOptionActive]}
+                >
+                  <Text style={[styles.segText, selected && styles.segTextActive]}>{g}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={{ minWidth: 280, flex: 1.7 }}>
+          <Text style={styles.fieldLabel}>
+            Blood Group <Text style={{ color: COLORS.critical }}>*</Text>
+          </Text>
+          <View style={styles.bgRow}>
+            {BLOOD_GROUPS.map((bg) => {
+              const selected = (formData.bg || '').toUpperCase() === bg;
+              return (
+                <TouchableOpacity
+                  key={bg}
+                  onPress={() => onChange('bg', bg)}
+                  style={[styles.bgChip, selected && styles.bgChipActive]}
+                >
+                  <Text style={[styles.bgChipText, selected && styles.bgChipTextActive]}>{bg}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
       </View>
 
-      {/* Quick Blood Group Selector */}
-      <Text style={styles.fieldLabel}>Blood Group <Text style={{ color: COLORS.critical }}>*</Text></Text>
-      <View style={styles.pillRow}>
-        {BLOOD_GROUPS.map((bg) => {
-          const selected = (formData.bg || '').toUpperCase() === bg;
-          return (
-            <TouchableOpacity
-              key={bg}
-              onPress={() => onChange('bg', bg)}
-              style={[styles.bgPill, selected && styles.bgPillActive]}
-            >
-              <Text style={[styles.pillText, selected && styles.pillTextActive]}>{bg}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      <View style={styles.row}>
-        <View style={{ flex: 1, marginRight: 6 }}>
+      <View style={styles.rowWrap}>
+        <View style={{ flex: 1, minWidth: 220 }}>
           <Input
-            label="Patient Contact Phone"
+            label="Patient contact phone"
             keyboardType="phone-pad"
             value={formData.contactNumber}
             onChangeText={(txt) => onChange('contactNumber', txt)}
-            placeholder="e.g. +919876543210"
+            placeholder="+91 98765 43210"
             maxLength={20}
+            style={{ marginBottom: 0 }}
           />
         </View>
-        <View style={{ flex: 1, marginLeft: 6 }}>
+        <View style={{ flex: 1, minWidth: 220 }}>
           <Input
-            label="Next of Kin / Emergency Contact"
+            label="Next of kin / emergency contact"
             value={formData.emergencyContact}
             onChangeText={(txt) => onChange('emergencyContact', txt)}
-            placeholder="Name & phone (+91...)"
+            placeholder="Name & phone"
             maxLength={150}
+            style={{ marginBottom: 0 }}
           />
         </View>
       </View>
@@ -117,81 +126,96 @@ export function PatientIdentitySection({ formData, onChange }) {
 }
 
 const styles = StyleSheet.create({
-  folioCard: {
-    borderTopWidth: 3,
-    borderTopColor: COLORS.primary,
-  },
-  row: {
+  rowWrap: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 4,
   },
-  uhidHeader: {
+  labelWithAction: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 4,
+    height: 17,
   },
-  inlineLabel: {
-    fontSize: 14,
+  fieldLabelInline: {
+    fontSize: 12,
     fontWeight: '600',
-    color: COLORS.textPrimary,
-  },
-  autoBtn: {
-    backgroundColor: '#E0F2FE',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  autoBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.primary,
+    color: '#334155',
   },
   fieldLabel: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: 6,
+    color: '#334155',
+    marginBottom: 4,
   },
-  pillRow: {
+  inlineLinkBtn: {
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  inlineLinkText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+  segmentedRow: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surfaceMuted,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.sm,
+    padding: 2,
+    marginBottom: 10,
+  },
+  segOption: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: RADIUS.sm - 1,
+    alignItems: 'center',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  segOptionActive: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+  },
+  segText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+  },
+  segTextActive: {
+    color: COLORS.textPrimary,
+    fontWeight: '600',
+  },
+  bgRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginBottom: 14,
+    gap: 5,
+    marginBottom: 10,
   },
-  genderPill: {
-    flex: 1,
-    minWidth: 70,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    backgroundColor: '#F8FAFC',
+  bgChip: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: '#FFFFFF',
+    minWidth: 42,
     alignItems: 'center',
-    marginRight: 8,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
-  bgPill: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    backgroundColor: '#F8FAFC',
-    marginRight: 6,
-    marginBottom: 6,
-  },
-  pillActive: {
-    backgroundColor: COLORS.primary,
+  bgChipActive: {
+    backgroundColor: COLORS.primarySoft,
     borderColor: COLORS.primary,
   },
-  bgPillActive: {
-    backgroundColor: COLORS.critical,
-    borderColor: COLORS.critical,
+  bgChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
   },
-  pillText: {
-    fontSize: 13,
+  bgChipTextActive: {
+    color: COLORS.primary,
     fontWeight: '700',
-    color: COLORS.textPrimary,
   },
-  pillTextActive: {
-    color: '#FFFFFF',
-  }
 });

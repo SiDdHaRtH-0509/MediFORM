@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Card, Input, Badge } from '../ui/Controls';
-import { COLORS } from '../../constants/theme';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { Card, Input } from '../ui/Controls';
+import { COLORS, RADIUS } from '../../constants/theme';
 
 const CONDITION_PRESETS = [
   'Conscious & Oriented',
@@ -9,7 +9,7 @@ const CONDITION_PRESETS = [
   'Unstable / On Inotropes',
   'Intubated & Ventilated',
   'On Supplemental O2',
-  'Sedated'
+  'Sedated',
 ];
 
 function countWords(str) {
@@ -17,107 +17,142 @@ function countWords(str) {
   return str.trim().split(/\s+/).filter(Boolean).length;
 }
 
-export function ClinicalInformationSection({ formData, onChange }) {
+export function ClinicalInformationSection({ formData, onChange, mode = 'full', embedded = false }) {
   const summaryText = formData.sum || '';
   const wordCount = countWords(summaryText);
   const isOverWordLimit = wordCount > 200;
   const excessWords = wordCount - 200;
 
+  const showDiagnosis = mode === 'full' || mode === 'diagnosis';
+  const showAssessment = mode === 'full' || mode === 'assessment';
+
+  const content = (
+    <View>
+      {showDiagnosis && (
+        <View style={styles.rowWrap}>
+          <View style={{ flex: 1.4, minWidth: 260 }}>
+            <Input
+              label="Primary diagnosis"
+              required
+              value={formData.pd}
+              onChangeText={(txt) => onChange('pd', txt)}
+              placeholder="e.g. Acute Anterior Wall STEMI"
+              maxLength={500}
+              counterText={`${(formData.pd || '').length}/500`}
+            />
+          </View>
+          <View style={{ flex: 1, minWidth: 220 }}>
+            <Input
+              label="Secondary diagnosis / comorbidities"
+              value={formData.secondaryDiagnosis}
+              onChangeText={(txt) => onChange('secondaryDiagnosis', txt)}
+              placeholder="e.g. Type 2 DM, Hypertension"
+              maxLength={500}
+            />
+          </View>
+        </View>
+      )}
+
+      {showAssessment && (
+        <View>
+          <Text style={styles.fieldLabel}>Current clinical condition</Text>
+          <View style={styles.chipRow}>
+            {CONDITION_PRESETS.map((cond) => {
+              const active = (formData.currentCondition || '').includes(cond);
+              return (
+                <TouchableOpacity
+                  key={cond}
+                  onPress={() => onChange('currentCondition', cond)}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{cond}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Input
+            value={formData.currentCondition}
+            onChangeText={(txt) => onChange('currentCondition', txt)}
+            placeholder="Describe patient acuity, airway, perfusion, and monitoring status"
+            maxLength={300}
+          />
+
+          <Input
+            label="Clinical summary & stabilization course"
+            value={summaryText}
+            onChangeText={(txt) => onChange('sum', txt)}
+            placeholder="Summarize onset, initial stabilization, procedures completed, and key handoff concerns..."
+            multiline
+            numberOfLines={4}
+            maxLength={1500}
+            counterText={`${wordCount}/200 words`}
+            error={
+              isOverWordLimit
+                ? `Clinical summary exceeds 200 words. Please shorten by ${excessWords} word${excessWords > 1 ? 's' : ''}.`
+                : null
+            }
+            style={{ marginBottom: 0 }}
+          />
+        </View>
+      )}
+    </View>
+  );
+
+  if (embedded) return content;
+
   return (
     <Card
-      title="SECTION 04 // CLINICAL DIAGNOSIS & CONDITION"
-      subtitle="Primary diagnosis, acuity status & concise handoff clinical summary"
-      style={styles.folioCard}
-      headerRight={<Badge label="CLINICAL" variant="info" />}
+      title={mode === 'assessment' ? '3. Clinical Assessment' : 'Clinical Diagnosis & Condition'}
+      subtitle={
+        mode === 'assessment'
+          ? 'Current acuity status and concise handoff clinical summary'
+          : 'Primary diagnosis, comorbidities, and clinical summary'
+      }
     >
-      <Input
-        label="Primary Diagnosis"
-        required
-        value={formData.pd}
-        onChangeText={(txt) => onChange('pd', txt)}
-        placeholder="e.g. Acute Anterior Wall STEMI / Polytrauma"
-        maxLength={500}
-        counterText={`${(formData.pd || '').length} / 500`}
-      />
-      <Input
-        label="Secondary Diagnosis / Comorbidities (optional)"
-        value={formData.secondaryDiagnosis}
-        onChangeText={(txt) => onChange('secondaryDiagnosis', txt)}
-        placeholder="e.g. Type 2 DM, Hypertension, CKD Stage 3"
-        maxLength={500}
-      />
-
-      <Text style={styles.quickLabel}>Quick Current Condition Stamp</Text>
-      <View style={styles.chipRow}>
-        {CONDITION_PRESETS.map((cond) => {
-          const active = (formData.currentCondition || '').includes(cond);
-          return (
-            <TouchableOpacity
-              key={cond}
-              onPress={() => onChange('currentCondition', cond)}
-              style={[styles.chip, active && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, active && { color: '#FFF' }]}>{cond}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      <Input
-        label="Current Clinical Condition"
-        value={formData.currentCondition}
-        onChangeText={(txt) => onChange('currentCondition', txt)}
-        placeholder="e.g. Intubated, Sedated, Hemodynamically stable"
-        maxLength={300}
-      />
-      <Input
-        label="Clinical Summary & Course (Max 200 Words)"
-        value={summaryText}
-        onChangeText={(txt) => onChange('sum', txt)}
-        placeholder="Summarize onset, initial ER stabilization, procedures done, and critical transfer notes..."
-        multiline
-        numberOfLines={4}
-        maxLength={1500}
-        counterText={isOverWordLimit ? `⚠️ ${wordCount} / 200 words` : `${wordCount} / 200 words`}
-        error={isOverWordLimit ? `⚠️ Clinical summary exceeds 200 words limit. Please reduce by ${excessWords} word${excessWords > 1 ? 's' : ''}.` : null}
-      />
+      {content}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  folioCard: {
-    borderTopWidth: 3,
-    borderTopColor: COLORS.primary,
+  rowWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
   },
-  quickLabel: {
-    fontSize: 13,
+  fieldLabel: {
+    fontSize: 12,
     fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: 6,
+    color: '#334155',
+    marginBottom: 5,
   },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginBottom: 10,
+    gap: 6,
+    marginBottom: 8,
   },
   chip: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 14,
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: '#F8FAFC',
-    marginRight: 6,
-    marginBottom: 6,
+    backgroundColor: COLORS.surfaceSubtle,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
   chipActive: {
-    backgroundColor: COLORS.secondary,
-    borderColor: COLORS.secondary,
+    backgroundColor: COLORS.primarySoft,
+    borderColor: COLORS.primary,
   },
   chipText: {
     fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+  },
+  chipTextActive: {
+    color: COLORS.primary,
     fontWeight: '600',
-    color: COLORS.textPrimary,
-  }
+  },
 });

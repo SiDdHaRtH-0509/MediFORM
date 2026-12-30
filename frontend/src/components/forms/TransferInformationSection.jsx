@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Card, Input, Badge } from '../ui/Controls';
-import { COLORS, TRANSFER_PRIORITIES } from '../../constants/theme';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { Card, Input } from '../ui/Controls';
+import { COLORS, RADIUS, TRANSFER_PRIORITIES } from '../../constants/theme';
 
 const DEPARTMENTS = [
   'ICU',
@@ -10,21 +10,16 @@ const DEPARTMENTS = [
   'Neuro ICU',
   'NICU / PICU',
   'Surgery',
-  'General Ward'
+  'General Ward',
 ];
 
-export function TransferInformationSection({ formData, onChange }) {
-  return (
-    <Card
-      title="SECTION 02 // HOSPITAL ROUTING & TRANSFER PRIORITY"
-      subtitle="Originating facility, receiving hospital, specialty unit & urgency stamp"
-      style={styles.folioCard}
-      headerRight={<Badge label="REQUIRED" variant="info" />}
-    >
-      <View style={styles.row}>
-        <View style={{ flex: 1, marginRight: 6 }}>
+export function TransferInformationSection({ formData, onChange, embedded = false }) {
+  const content = (
+    <View>
+      <View style={styles.rowWrap}>
+        <View style={{ flex: 1, minWidth: 220 }}>
           <Input
-            label="From Hospital / Facility"
+            label="From hospital / facility"
             required
             value={formData.fh}
             onChangeText={(txt) => onChange('fh', txt)}
@@ -32,9 +27,9 @@ export function TransferInformationSection({ formData, onChange }) {
             maxLength={150}
           />
         </View>
-        <View style={{ flex: 1, marginLeft: 6 }}>
+        <View style={{ flex: 1, minWidth: 220 }}>
           <Input
-            label="To Hospital / Facility"
+            label="To hospital / facility"
             required
             value={formData.th}
             onChangeText={(txt) => onChange('th', txt)}
@@ -44,29 +39,55 @@ export function TransferInformationSection({ formData, onChange }) {
         </View>
       </View>
 
-      <Text style={styles.priorityLabel}>Transfer Priority Stamp <Text style={{ color: COLORS.critical }}>*</Text></Text>
-      <View style={styles.priorityContainer}>
-        {TRANSFER_PRIORITIES.map((p) => {
-          const isSelected = formData.priority === p.value;
-          return (
-            <TouchableOpacity
-              key={p.value}
-              onPress={() => onChange('priority', p.value)}
-              style={[
-                styles.priorityOption,
-                { borderColor: p.color },
-                isSelected && { backgroundColor: p.color }
-              ]}
-            >
-              <Text style={[styles.priorityText, { color: isSelected ? '#FFF' : p.color }]}>
-                {p.value === 'Emergency' ? '🚨 ' : p.value === 'Urgent' ? '⚡ ' : ''}{p.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+      <View style={styles.rowWrap}>
+        <View style={{ flex: 1, minWidth: 240 }}>
+          <Text style={styles.fieldLabel}>
+            Transfer priority <Text style={{ color: COLORS.critical }}>*</Text>
+          </Text>
+          <View style={styles.priorityRow}>
+            {TRANSFER_PRIORITIES.map((p) => {
+              const isSelected = formData.priority === p.value;
+              return (
+                <TouchableOpacity
+                  key={p.value}
+                  onPress={() => onChange('priority', p.value)}
+                  style={[
+                    styles.priorityBtn,
+                    isSelected && { backgroundColor: p.bg, borderColor: p.color },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.priorityDot,
+                      { backgroundColor: isSelected ? p.color : COLORS.borderStrong },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.priorityText,
+                      { color: isSelected ? p.color : COLORS.textSecondary, fontWeight: isSelected ? '700' : '500' },
+                    ]}
+                  >
+                    {p.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={{ flex: 1, minWidth: 220 }}>
+          <Input
+            label="Referring clinician"
+            value={formData.referringDoctor}
+            onChangeText={(txt) => onChange('referringDoctor', txt)}
+            placeholder="Attending physician"
+            maxLength={150}
+          />
+        </View>
       </View>
 
-      <Text style={styles.priorityLabel}>Receiving Department</Text>
+      <Text style={styles.fieldLabel}>Receiving department</Text>
       <View style={styles.deptRow}>
         {DEPARTMENTS.map((dept) => {
           const selected = (formData.receivingDepartment || '') === dept;
@@ -76,100 +97,119 @@ export function TransferInformationSection({ formData, onChange }) {
               onPress={() => onChange('receivingDepartment', dept)}
               style={[styles.deptChip, selected && styles.deptChipActive]}
             >
-              <Text style={[styles.deptText, selected && { color: '#FFF' }]}>{dept}</Text>
+              <Text style={[styles.deptText, selected && styles.deptTextActive]}>{dept}</Text>
             </TouchableOpacity>
           );
         })}
       </View>
 
-      <Input
-        label="Clinical Reason for Transfer"
-        required
-        value={formData.rt}
-        onChangeText={(txt) => onChange('rt', txt)}
-        placeholder="e.g. Primary PCI / Higher level Trauma ICU & ventilator support required"
-        multiline
-        numberOfLines={2}
-        maxLength={500}
-        counterText={`${(formData.rt || '').length} / 500`}
-      />
-
-      <View style={styles.row}>
-        <View style={{ flex: 1, marginRight: 6 }}>
+      <View style={styles.rowWrap}>
+        <View style={{ flex: 2, minWidth: 260 }}>
           <Input
-            label="Referring Clinician Name"
-            value={formData.referringDoctor}
-            onChangeText={(txt) => onChange('referringDoctor', txt)}
-            placeholder="Attending physician"
-            maxLength={150}
+            label="Reason for transfer"
+            required
+            value={formData.rt}
+            onChangeText={(txt) => onChange('rt', txt)}
+            placeholder="e.g. Urgent Primary PCI / Level-1 Trauma ICU care"
+            multiline
+            numberOfLines={2}
+            maxLength={500}
+            counterText={`${(formData.rt || '').length}/500`}
+            style={{ marginBottom: 0 }}
           />
         </View>
-        <View style={{ flex: 1, marginLeft: 6 }}>
+        <View style={{ flex: 1, minWidth: 180 }}>
           <Input
-            label="Custom Dept (if other)"
+            label="Custom department"
             value={formData.receivingDepartment}
             onChangeText={(txt) => onChange('receivingDepartment', txt)}
             placeholder="e.g. Burn Unit"
             maxLength={100}
+            style={{ marginBottom: 0 }}
           />
         </View>
       </View>
+    </View>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <Card
+      title="2. Destination & Routing"
+      subtitle="Originating facility, receiving unit, urgency, and ambulance dispatch"
+    >
+      {content}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  folioCard: {
-    borderTopWidth: 3,
-    borderTopColor: COLORS.primary,
-  },
-  priorityLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: 8,
-  },
-  priorityContainer: {
+  rowWrap: {
     flexDirection: 'row',
-    marginBottom: 14,
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 4,
   },
-  priorityOption: {
+  fieldLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+    marginBottom: 5,
+  },
+  priorityRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 10,
+  },
+  priorityBtn: {
     flex: 1,
-    paddingVertical: 10,
-    borderWidth: 1.5,
-    borderRadius: 8,
+    flexDirection: 'row',
     alignItems: 'center',
-    marginRight: 8,
+    justifyContent: 'center',
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    borderRadius: RADIUS.sm,
+    backgroundColor: '#FFFFFF',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  priorityDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginRight: 6,
   },
   priorityText: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontSize: 12,
   },
   deptRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: 6,
     marginBottom: 12,
   },
   deptChip: {
-    paddingVertical: 6,
+    paddingVertical: 5,
     paddingHorizontal: 10,
-    borderRadius: 14,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: '#F8FAFC',
-    marginRight: 6,
-    marginBottom: 6,
+    backgroundColor: COLORS.surfaceSubtle,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
   deptChipActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primarySoft,
     borderColor: COLORS.primary,
   },
   deptText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
   },
-  row: {
-    flexDirection: 'row',
-  }
+  deptTextActive: {
+    color: COLORS.primary,
+    fontWeight: '600',
+  },
 });

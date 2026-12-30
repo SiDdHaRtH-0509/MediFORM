@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, SafeAreaView, Image, Modal, Linking } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, SafeAreaView, Image, Modal, Linking, useWindowDimensions, Platform } from 'react-native';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import { Card, Button, Input, Badge } from './src/components/ui/Controls';
 import { TransferForm } from './src/components/forms/TransferForm';
@@ -10,6 +10,7 @@ import { PatientDashboard } from './src/components/patient/PatientDashboard';
 import { QRGeneratorModal } from './src/components/qr/QRGeneratorModal';
 import { QRScannerModal } from './src/components/qr/QRScannerModal';
 import { TransferHistoryView } from './src/components/history/TransferHistoryView';
+import { PatientsDirectoryView } from './src/components/history/PatientsDirectoryView';
 import { PatientTimelineView } from './src/components/history/PatientTimelineView';
 import { ScreeningReferralView } from './src/components/screening/ScreeningReferralView';
 import { DoctorFollowUpView } from './src/components/screening/DoctorFollowUpView';
@@ -17,13 +18,15 @@ import { DoctorMonitoringView } from './src/components/screening/DoctorMonitorin
 import { DoctorProfileView } from './src/components/doctor/DoctorProfileView';
 import { DoctorNotificationsView } from './src/components/doctor/DoctorNotificationsView';
 import { SubscriptionPlansView } from './src/components/doctor/SubscriptionPlansView';
+import { AccountSettingsView } from './src/components/doctor/AccountSettingsView';
 import { InstitutionalVerifierView } from './src/components/verification/InstitutionalVerifierView';
 import { SplashScreenLoader } from './src/components/ui/SplashScreenLoader';
-import { COLORS } from './src/constants/theme';
+import { COLORS, RADIUS } from './src/constants/theme';
 import { api } from './src/services/api';
 import {
   FilePlus2,
   History,
+  Users,
   Bell,
   AlertTriangle,
   Activity,
@@ -31,7 +34,10 @@ import {
   UserCheck,
   ShieldCheck,
   Crown,
-  QrCode
+  QrCode,
+  Settings,
+  LogOut,
+  ChevronDown
 } from 'lucide-react-native';
 
 function AuthScreen({ onSwitchToPatientView, onSwitchToHandoffView }) {
@@ -468,13 +474,18 @@ function AuthScreen({ onSwitchToPatientView, onSwitchToHandoffView }) {
 
 function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
   const { user, logout } = useAuth();
+  const { width } = useWindowDimensions();
+  const isCompactHeader = width < 1180;
+
   const [activeTab, setActiveTab] = useState(initialHandoffUuid ? 'handoff' : 'new');
   const [selectedTransfer, setSelectedTransfer] = useState(null);
   const [selectedQrAuth, setSelectedQrAuth] = useState(null);
   const [selectedPid, setSelectedPid] = useState('');
+  const [transferPrefill, setTransferPrefill] = useState(null);
   const [generatedTransferForQR, setGeneratedTransferForQR] = useState(null);
   const [showQRGenModal, setShowQRGenModal] = useState(false);
   const [showQRScanModal, setShowQRScanModal] = useState(false);
+  const [showAccountMenu, setShowAccountMenu] = useState(false);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
   const [activeAlertsCount, setActiveAlertsCount] = useState(0);
 
@@ -497,6 +508,7 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
   const handleTransferCreated = (transfer) => {
     setSelectedTransfer(transfer);
     setSelectedQrAuth(null);
+    setTransferPrefill(null);
     setGeneratedTransferForQR(transfer);
     setShowQRGenModal(true);
     setActiveTab('receiver');
@@ -513,109 +525,286 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
     setActiveTab('receiver');
   };
 
-  const navItems = [
-    { key: 'new', label: 'Transfer Folio', Icon: FilePlus2 },
-    { key: 'history', label: 'Transfers & History', Icon: History },
-    { key: 'notifications', label: 'Alerts & Inbox', Icon: Bell, count: unreadNotifs },
-    { key: 'monitoring', label: 'Risk Monitor', Icon: AlertTriangle, count: activeAlertsCount },
+  const navigateTo = (tab) => {
+    setShowAccountMenu(false);
+    setActiveTab(tab);
+  };
+
+  const primaryNavItems = [
+    { key: 'new', label: 'New Transfer', Icon: FilePlus2 },
+    { key: 'history', label: 'Transfers', Icon: History },
+    { key: 'patients', label: 'Patients', Icon: Users },
     { key: 'screenings', label: 'Screenings', Icon: Activity },
-    { key: 'followups', label: 'Follow-Ups', Icon: CalendarClock },
-    { key: 'plans', label: 'Plans & License', Icon: Crown },
-    { key: 'profile', label: 'Profile', Icon: UserCheck },
-    { key: 'verifier', label: 'Verifier', Icon: ShieldCheck }
+    { key: 'followups', label: 'Follow-ups', Icon: CalendarClock },
+    { key: 'notifications', label: 'Alerts', Icon: Bell, count: unreadNotifs, countTone: 'critical' },
+    { key: 'monitoring', label: 'Risk Monitor', Icon: AlertTriangle, count: activeAlertsCount, countTone: 'warning' },
   ];
+
+  const secondaryMenuItems = [
+    { key: 'profile', label: 'Profile', Icon: UserCheck },
+    { key: 'verifier', label: 'Verifier', Icon: ShieldCheck },
+    { key: 'plans', label: 'Plans & License', Icon: Crown },
+    { key: 'settings', label: 'Account settings', Icon: Settings },
+  ];
+
+  const verificationStatus = user?.verificationStatus || 'UNVERIFIED';
+  const verifDotColor =
+    verificationStatus === 'VERIFIED' ? COLORS.success :
+    verificationStatus === 'REJECTED' ? COLORS.critical :
+    verificationStatus === 'PENDING' || verificationStatus === 'RESUBMISSION_REQUIRED' ? COLORS.warning :
+    COLORS.textMuted;
+
+  const isSecondaryActive = secondaryMenuItems.some((item) => item.key === activeTab);
+  const doctorDisplayName = user?.name || user?.username || 'Clinician';
+  const initials = doctorDisplayName
+    .replace(/^Dr\.?\s+/i, '')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0] || '')
+    .join('')
+    .toUpperCase() || 'DR';
+
+  const renderPrimaryNav = () => (
+    <View style={isCompactHeader ? styles.subNavInner : styles.inlineNav}>
+      {primaryNavItems.map(({ key, label, Icon, count, countTone }) => {
+        const active = activeTab === key;
+        return (
+          <TouchableOpacity
+            key={key}
+            onPress={() => navigateTo(key)}
+            style={[styles.navLink, active && styles.navLinkActive]}
+          >
+            <Icon
+              size={14}
+              color={active ? COLORS.primary : COLORS.textMuted}
+              style={{ marginRight: 5 }}
+            />
+            <Text style={[styles.navLinkText, active && styles.navLinkTextActive]} numberOfLines={1}>
+              {label}
+            </Text>
+            {count > 0 && (
+              <View
+                style={[
+                  styles.navCount,
+                  countTone === 'warning' ? styles.navCountWarning : styles.navCountCritical,
+                ]}
+              >
+                <Text style={styles.navCountText}>{count}</Text>
+              </View>
+            )}
+            {active && <View style={styles.navUnderline} />}
+          </TouchableOpacity>
+        );
+      })}
+      {selectedTransfer && (
+        <TouchableOpacity
+          onPress={() => navigateTo('receiver')}
+          style={[styles.navLink, activeTab === 'receiver' && styles.navLinkActive]}
+        >
+          <View style={[styles.liveDot, { backgroundColor: COLORS.critical }]} />
+          <Text
+            style={[
+              styles.navLinkText,
+              { color: COLORS.critical, fontWeight: '600' },
+            ]}
+            numberOfLines={1}
+          >
+            Active Handoff
+          </Text>
+          {activeTab === 'receiver' && <View style={[styles.navUnderline, { backgroundColor: COLORS.critical }]} />}
+        </TouchableOpacity>
+      )}
+    </View>
+  );
 
   return (
     <SafeAreaView style={styles.dashboardContainer}>
-      {/* Top Navbar */}
-      <View style={styles.navBar}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-          <Image source={require('./assets/logo.png')} style={{ width: 38, height: 38, resizeMode: 'contain', marginRight: 10 }} />
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      {/* Compact Global Clinical Header */}
+      <View style={styles.topBar}>
+        <View style={styles.brandCluster}>
+          <TouchableOpacity
+            onPress={() => navigateTo('new')}
+            style={{ flexDirection: 'row', alignItems: 'center' }}
+          >
+            <Image
+              source={require('./assets/logo.png')}
+              style={{ width: 28, height: 28, resizeMode: 'contain', marginRight: 8 }}
+            />
+            <View>
               <Text style={styles.logoText}>MediFORM</Text>
-              <Badge label="COLIN TECH" variant="info" />
-              <TouchableOpacity onPress={() => setActiveTab('profile')}>
-                <Badge
-                  label={
-                    user.verificationStatus === 'VERIFIED' ? '✓ Verified' :
-                    user.verificationStatus === 'PENDING' ? '⏳ Pending' :
-                    user.verificationStatus === 'RESUBMISSION_REQUIRED' ? '⚠️ Resubmit' :
-                    user.verificationStatus === 'REJECTED' ? '✕ Rejected' :
-                    'Unverified'
-                  }
-                  variant={
-                    user.verificationStatus === 'VERIFIED' ? 'success' :
-                    user.verificationStatus === 'PENDING' ? 'warning' :
-                    user.verificationStatus === 'RESUBMISSION_REQUIRED' ? 'warning' :
-                    user.verificationStatus === 'REJECTED' ? 'danger' :
-                    'secondary'
-                  }
-                />
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.userSub} numberOfLines={1}>
-              {user.name || user.username} | {user.hospitalName || 'Hospital'}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.navActions}>
-          <Button
-            title="Scan QR"
-            onPress={() => setShowQRScanModal(true)}
-            variant="secondary"
-            size="small"
-            icon={<QrCode size={14} color="#FFF" />}
-            style={{ marginRight: 8 }}
-          />
-          <Button
-            title="Logout"
-            onPress={logout}
-            variant="outline"
-            size="small"
-          />
-        </View>
-      </View>
-
-      {/* Clean Separated Horizontal Navigation Pills */}
-      <View style={styles.menuBarWrapper}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.menuBar}>
-          {navItems.map(({ key, label, Icon, count }) => {
-            const active = activeTab === key;
-            return (
-              <TouchableOpacity
-                key={key}
-                onPress={() => setActiveTab(key)}
-                style={[styles.menuItem, active && styles.menuItemActive]}
-              >
-                <Icon size={14} color={active ? '#FFF' : COLORS.textSecondary} style={{ marginRight: 6 }} />
-                <Text style={[styles.menuText, active && styles.menuTextActive]}>{label}</Text>
-                {count > 0 && (
-                  <View style={styles.navBadge}>
-                    <Text style={styles.navBadgeText}>{count}</Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-          {selectedTransfer && (
-            <TouchableOpacity
-              onPress={() => setActiveTab('receiver')}
-              style={[styles.menuItem, activeTab === 'receiver' && styles.menuItemActive, { borderColor: COLORS.critical }]}
-            >
-              <Text style={[styles.menuText, activeTab === 'receiver' && styles.menuTextActive, activeTab !== 'receiver' && { color: COLORS.critical }]}>
-                🚑 Live Folio View
+              <Text style={styles.orgText} numberOfLines={1}>
+                {user?.hospitalName || 'Clinical Network'}
               </Text>
-            </TouchableOpacity>
-          )}
-        </ScrollView>
+            </View>
+          </TouchableOpacity>
+        </View>
+
+        {/* Inline primary nav on wide desktop (1366px / 1920px) */}
+        {!isCompactHeader && renderPrimaryNav()}
+
+        {/* Right Utility Actions & Doctor Identity Dropdown Trigger */}
+        <View style={styles.navActions}>
+          <TouchableOpacity
+            onPress={() => setShowQRScanModal(true)}
+            style={styles.scanBtn}
+          >
+            <QrCode size={14} color={COLORS.primary} />
+            <Text style={styles.scanBtnText}>Scan QR</Text>
+          </TouchableOpacity>
+
+          <View style={styles.headerDivider} />
+
+          <TouchableOpacity
+            onPress={() => setShowAccountMenu(!showAccountMenu)}
+            style={[styles.accountTrigger, (showAccountMenu || isSecondaryActive) && styles.accountTriggerActive]}
+          >
+            <View style={styles.avatarCircle}>
+              <Text style={styles.avatarText}>{initials}</Text>
+              <View style={[styles.verifDot, { backgroundColor: verifDotColor }]} />
+            </View>
+            {width >= 600 && (
+              <View style={{ marginRight: 4, maxWidth: 140 }}>
+                <Text style={styles.doctorNameText} numberOfLines={1}>
+                  {doctorDisplayName}
+                </Text>
+              </View>
+            )}
+            <ChevronDown size={14} color={COLORS.textMuted} />
+          </TouchableOpacity>
+        </View>
       </View>
+
+      {/* Secondary-width compact underline tab row for tablet (< 1180px) */}
+      {isCompactHeader && (
+        <View style={styles.subNavWrapper}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.subNavScroll}>
+            {renderPrimaryNav()}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Secondary Navigation Menu Modal (cross-platform web/native clean dropdown) */}
+      {showAccountMenu && (
+        <Modal
+          visible={showAccountMenu}
+          transparent
+          animationType="none"
+          onRequestClose={() => setShowAccountMenu(false)}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            style={styles.menuBackdrop}
+            onPress={() => setShowAccountMenu(false)}
+          >
+            <View style={styles.accountDropdown}>
+              <View style={styles.dropdownHeader}>
+                <Text style={styles.dropdownName} numberOfLines={1}>{doctorDisplayName}</Text>
+                <Text style={styles.dropdownEmail} numberOfLines={1}>{user?.email || user?.username}</Text>
+                <View style={styles.dropdownMetaRow}>
+                  <View style={[styles.statusDotInline, { backgroundColor: verifDotColor }]} />
+                  <Text style={styles.dropdownOrg} numberOfLines={1}>
+                    {verificationStatus === 'VERIFIED' ? 'Verified' : verificationStatus.replace(/_/g, ' ')} · {user?.hospitalName || 'Hospital'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.dropdownSection}>
+                {secondaryMenuItems.map(({ key, label, Icon }) => {
+                  const active = activeTab === key;
+                  return (
+                    <TouchableOpacity
+                      key={key}
+                      onPress={() => navigateTo(key)}
+                      style={[styles.dropdownItem, active && styles.dropdownItemActive]}
+                    >
+                      <Icon size={15} color={active ? COLORS.primary : COLORS.textSecondary} style={{ marginRight: 10 }} />
+                      <Text style={[styles.dropdownItemText, active && styles.dropdownItemTextActive]}>
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <View style={styles.dropdownFooter}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setShowAccountMenu(false);
+                    logout();
+                  }}
+                  style={styles.dropdownItem}
+                >
+                  <LogOut size={15} color={COLORS.critical} style={{ marginRight: 10 }} />
+                  <Text style={[styles.dropdownItemText, { color: COLORS.critical }]}>Sign out</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </TouchableOpacity>
+        </Modal>
+      )}
 
       {/* Main Content Area */}
       <View style={{ flex: 1 }}>
         {activeTab === 'new' && (
-          <TransferForm onTransferCreated={handleTransferCreated} />
+          <TransferForm
+            key={transferPrefill ? transferPrefill._prefillKey : 'default'}
+            initialData={transferPrefill || undefined}
+            onTransferCreated={handleTransferCreated}
+          />
+        )}
+
+        {activeTab === 'patients' && (
+          <PatientsDirectoryView
+            onViewTimeline={(pid) => {
+              setSelectedPid(pid);
+              setActiveTab('timeline');
+            }}
+            onSelectTransfer={(tr) => {
+              setSelectedTransfer(tr);
+              setSelectedQrAuth(null);
+              setActiveTab('receiver');
+            }}
+            onNewTransferForPatient={(p) => {
+              const latest = p.latestTransfer || {};
+              setTransferPrefill({
+                _prefillKey: `${p.pid}-${Date.now()}`,
+                pid: p.pid,
+                nam: p.nam,
+                age: p.age ? String(p.age) : '',
+                gender: p.gender || 'Male',
+                bg: p.bg || 'O+',
+                contactNumber: p.contactNumber || '',
+                emergencyContact: latest.emergencyContact || '',
+                fh: user?.hospitalName || latest.fh || '',
+                th: '',
+                rt: '',
+                priority: 'Emergency',
+                referringDoctor: user?.name || user?.username || '',
+                receivingDepartment: latest.receivingDepartment || 'ICU',
+                pd: '',
+                secondaryDiagnosis: '',
+                currentCondition: '',
+                sum: '',
+                alg: p.allergies && p.allergies.length > 0 ? p.allergies : ['No Known Allergies'],
+                noKnownAllergies: !(p.allergies && p.allergies.length > 0 && !p.allergies.includes('No Known Allergies')),
+                med: [],
+                vit: { hr: null, bp: '', rr: null, spo2: null, temp: null, gcs: null, glucose: null },
+                pi: [],
+                otherDetails: [],
+                emsDispatch: {
+                  ambulanceId: '',
+                  ambulanceCrewName: '',
+                  ambulancePhone: '',
+                  referringHospitalPhone: user?.phone || '',
+                  receivingHospitalPhone: '',
+                  dispatchStatus: 'DISPATCHED',
+                  currentLocation: { lat: null, lng: null, address: '', landmark: '', speedKmh: 0 },
+                  etaMinutes: null,
+                },
+              });
+              setActiveTab('new');
+            }}
+          />
         )}
 
         {activeTab === 'notifications' && (
@@ -667,6 +856,10 @@ function DoctorDashboard({ initialHandoffUuid = '', onOpenHandoffUuid }) {
 
         {activeTab === 'profile' && (
           <DoctorProfileView onProfileUpdated={() => {}} />
+        )}
+
+        {activeTab === 'settings' && (
+          <AccountSettingsView onNavigate={navigateTo} />
         )}
 
         {activeTab === 'verifier' && (
@@ -845,14 +1038,14 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   brandTitle: {
-    fontSize: 28,
-    fontWeight: '900',
-    color: COLORS.primary,
-    letterSpacing: 1,
+    fontSize: 22,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.4,
   },
   brandSub: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: COLORS.textMuted,
     textAlign: 'center',
     marginTop: 4,
   },
@@ -1035,75 +1228,262 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
-  navBar: {
+  topBar: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#FFF',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    height: 54,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    zIndex: 20,
+  },
+  brandCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minWidth: 170,
+    maxWidth: 250,
+    marginRight: 12,
+  },
+  logoText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.3,
+    lineHeight: 18,
+  },
+  orgText: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    lineHeight: 13,
+  },
+  inlineNav: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 54,
+    gap: 2,
+  },
+  subNavWrapper: {
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
-  logoText: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: COLORS.primary,
+  subNavScroll: {
+    paddingHorizontal: 12,
   },
-  userSub: {
-    fontSize: 12,
+  subNavInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 40,
+    gap: 4,
+  },
+  navLink: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    height: '100%',
+    justifyContent: 'center',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  navLinkActive: {
+    backgroundColor: 'transparent',
+  },
+  navLinkText: {
+    fontSize: 13,
+    fontWeight: '500',
     color: COLORS.textSecondary,
+  },
+  navLinkTextActive: {
+    color: COLORS.primary,
+    fontWeight: '600',
+  },
+  navUnderline: {
+    position: 'absolute',
+    bottom: 0,
+    left: 8,
+    right: 8,
+    height: 2,
+    borderTopLeftRadius: 2,
+    borderTopRightRadius: 2,
+    backgroundColor: COLORS.primary,
+  },
+  navCount: {
+    marginLeft: 5,
+    borderRadius: 999,
+    paddingHorizontal: 5,
+    minWidth: 18,
+    height: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navCountCritical: {
+    backgroundColor: COLORS.critical,
+  },
+  navCountWarning: {
+    backgroundColor: COLORS.warning,
+  },
+  navCountText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginRight: 6,
   },
   navActions: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  menuBarWrapper: {
-    backgroundColor: '#FFF',
-    borderBottomWidth: 1.5,
-    borderBottomColor: COLORS.border,
-  },
-  menuBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    marginLeft: 8,
     gap: 8,
   },
-  menuItem: {
+  scanBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    backgroundColor: COLORS.primarySoft,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  scanBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+  headerDivider: {
+    width: 1,
+    height: 22,
+    backgroundColor: COLORS.border,
+  },
+  accountTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  accountTriggerActive: {
+    backgroundColor: COLORS.surfaceSubtle,
+    borderColor: COLORS.border,
+  },
+  avatarCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  avatarText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  verifDot: {
+    position: 'absolute',
+    right: -1,
+    bottom: -1,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  doctorNameText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.14)',
+  },
+  accountDropdown: {
+    position: 'absolute',
+    top: 52,
+    right: 16,
+    width: 256,
+    backgroundColor: '#FFFFFF',
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: '#F8FAFC',
+    boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
+    overflow: 'hidden',
   },
-  menuItemActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
+  dropdownHeader: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    backgroundColor: COLORS.surfaceSubtle,
   },
-  menuText: {
-    fontSize: 12,
+  dropdownName: {
+    fontSize: 13,
     fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  dropdownEmail: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    marginTop: 1,
+  },
+  dropdownMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  statusDotInline: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginRight: 6,
+  },
+  dropdownOrg: {
+    fontSize: 11,
+    fontWeight: '500',
     color: COLORS.textSecondary,
+    flex: 1,
   },
-  menuTextActive: {
-    color: '#FFF',
-    fontWeight: '800',
+  dropdownSection: {
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
   },
-  navBadge: {
-    marginLeft: 6,
-    backgroundColor: COLORS.critical,
-    borderRadius: 10,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
+  dropdownFooter: {
+    paddingVertical: 6,
   },
-  navBadgeText: {
-    color: '#FFF',
-    fontSize: 10,
-    fontWeight: '900',
+  dropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  dropdownItemActive: {
+    backgroundColor: COLORS.primarySoft,
+  },
+  dropdownItemText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: COLORS.textPrimary,
+  },
+  dropdownItemTextActive: {
+    color: COLORS.primary,
+    fontWeight: '600',
   },
   centered: {
     flex: 1,

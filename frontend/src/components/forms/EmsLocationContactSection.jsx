@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import * as Location from 'expo-location';
-import { Card, Input, Button, Badge } from '../ui/Controls';
-import { COLORS } from '../../constants/theme';
-import { MapPin, Phone, Truck, Navigation } from 'lucide-react-native';
+import { Input, Button } from '../ui/Controls';
+import { COLORS, RADIUS } from '../../constants/theme';
+import { MapPin, Navigation } from 'lucide-react-native';
 
 const DISPATCH_STATUSES = [
   { value: 'PREPARING', label: 'Preparing' },
   { value: 'DISPATCHED', label: 'Dispatched' },
   { value: 'EN_ROUTE', label: 'En Route' },
-  { value: 'CRITICAL_DIVERT', label: 'Critical Divert' }
+  { value: 'CRITICAL_DIVERT', label: 'Critical Divert' },
 ];
 
 export function EmsLocationContactSection({ formData, onChange }) {
@@ -28,8 +28,8 @@ export function EmsLocationContactSection({ formData, onChange }) {
       currentLocation: {
         ...currentLocation,
         [field]: value,
-        updatedAt: new Date().toISOString()
-      }
+        updatedAt: new Date().toISOString(),
+      },
     });
   };
 
@@ -50,10 +50,10 @@ export function EmsLocationContactSection({ formData, onChange }) {
                   accuracyMeters: accuracy ? Math.round(accuracy) : null,
                   speedKmh: speed ? Math.round(speed * 3.6) : (currentLocation.speedKmh || 0),
                   address: currentLocation.address || `GPS Fix (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`,
-                  updatedAt: new Date().toISOString()
-                }
+                  updatedAt: new Date().toISOString(),
+                },
               });
-              setLocMsg(`Live GPS locked: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+              setLocMsg(`GPS locked: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
               resolve();
             },
             (err) => reject(err),
@@ -63,7 +63,7 @@ export function EmsLocationContactSection({ formData, onChange }) {
       } else {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted') {
-          setLocMsg('Location permission denied. You can enter landmark or coordinates manually.');
+          setLocMsg('Location permission denied. Enter address or coordinates manually.');
           setLocating(false);
           return;
         }
@@ -76,9 +76,7 @@ export function EmsLocationContactSection({ formData, onChange }) {
             const r = rev[0];
             resolvedAddress = [r.name, r.street, r.city, r.region].filter(Boolean).join(', ');
           }
-        } catch (e) {
-          // Reverse geocoding optional
-        }
+        } catch (e) {}
         updateEms({
           currentLocation: {
             ...currentLocation,
@@ -87,252 +85,239 @@ export function EmsLocationContactSection({ formData, onChange }) {
             accuracyMeters: accuracy ? Math.round(accuracy) : null,
             speedKmh: speed ? Math.round(speed * 3.6) : (currentLocation.speedKmh || 0),
             address: resolvedAddress || `GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`,
-            updatedAt: new Date().toISOString()
-          }
+            updatedAt: new Date().toISOString(),
+          },
         });
-        setLocMsg(`Live GPS locked: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+        setLocMsg(`GPS locked: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
       }
-    } catch (err) {
-      setLocMsg('Could not acquire GPS fix automatically. Enter landmark/address below.');
+    } catch {
+      setLocMsg('Unable to acquire GPS automatically. Enter landmark or address below.');
     } finally {
       setLocating(false);
     }
   };
 
   return (
-    <Card
-      title="SECTION 03 // LIVE LOCATION, AMBULANCE & DIRECT CONTACT"
-      subtitle="GPS tracking, dispatch status & direct Call / Emergency SMS contacts for receiving doctors"
-      style={styles.folioCard}
-      headerRight={<Badge label="GPS + EMS" variant="info" />}
-    >
-      {/* Dispatch Status Pills */}
-      <Text style={styles.fieldLabel}>Ambulance / Transit Status</Text>
-      <View style={styles.chipRow}>
-        {DISPATCH_STATUSES.map((st) => {
-          const selected = (ems.dispatchStatus || 'PREPARING') === st.value;
-          const isCrit = st.value === 'CRITICAL_DIVERT';
-          return (
-            <TouchableOpacity
-              key={st.value}
-              onPress={() => updateEms({ dispatchStatus: st.value })}
-              style={[
-                styles.statusChip,
-                selected && { backgroundColor: isCrit ? COLORS.critical : COLORS.primary, borderColor: isCrit ? COLORS.critical : COLORS.primary }
-              ]}
-            >
-              <Text style={[styles.chipText, selected && { color: '#FFF' }]}>{st.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* GPS Capture Banner */}
-      <View style={styles.gpsBanner}>
-        <View style={{ flex: 1, marginRight: 10 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
-            <MapPin size={15} color={COLORS.primary} style={{ marginRight: 5 }} />
-            <Text style={styles.gpsTitle}>Patient / Ambulance Live GPS</Text>
+    <View style={styles.wrap}>
+      {/* Dispatch Status & GPS Row */}
+      <View style={styles.topRow}>
+        <View style={{ flex: 1, minWidth: 260 }}>
+          <Text style={styles.fieldLabel}>Transit status</Text>
+          <View style={styles.chipRow}>
+            {DISPATCH_STATUSES.map((st) => {
+              const selected = (ems.dispatchStatus || 'DISPATCHED') === st.value;
+              const isCrit = st.value === 'CRITICAL_DIVERT';
+              return (
+                <TouchableOpacity
+                  key={st.value}
+                  onPress={() => updateEms({ dispatchStatus: st.value })}
+                  style={[
+                    styles.statusChip,
+                    selected && {
+                      backgroundColor: isCrit ? COLORS.criticalBg : COLORS.primarySoft,
+                      borderColor: isCrit ? COLORS.critical : COLORS.primary,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.statusText,
+                      selected && { color: isCrit ? COLORS.critical : COLORS.primary, fontWeight: '600' },
+                    ]}
+                  >
+                    {st.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
-          <Text style={styles.gpsSub}>
-            {currentLocation.lat != null && currentLocation.lng != null
-              ? `Locked: ${currentLocation.lat}, ${currentLocation.lng}${currentLocation.accuracyMeters ? ` (±${currentLocation.accuracyMeters}m)` : ''}`
-              : 'Tap to capture real-time GPS coordinates from this device'}
-          </Text>
         </View>
-        <Button
-          title={locating ? 'Locating...' : 'Capture GPS'}
-          onPress={handleCaptureGps}
-          disabled={locating}
-          variant="secondary"
-          size="small"
-          icon={<Navigation size={14} color="#FFF" />}
-        />
-      </View>
 
-      {locMsg && (
-        <Text style={styles.locFeedback}>{locMsg}</Text>
-      )}
-
-      <View style={styles.row}>
-        <View style={{ flex: 1, marginRight: 6 }}>
-          <Input
-            label="Latitude"
-            keyboardType="numeric"
-            value={currentLocation.lat !== undefined && currentLocation.lat !== null ? String(currentLocation.lat) : ''}
-            onChangeText={(txt) => updateLocationField('lat', txt ? txt.replace(/[^0-9.-]/g, '') : null)}
-            placeholder="e.g. 28.6139"
-          />
-        </View>
-        <View style={{ flex: 1, marginLeft: 6 }}>
-          <Input
-            label="Longitude"
-            keyboardType="numeric"
-            value={currentLocation.lng !== undefined && currentLocation.lng !== null ? String(currentLocation.lng) : ''}
-            onChangeText={(txt) => updateLocationField('lng', txt ? txt.replace(/[^0-9.-]/g, '') : null)}
-            placeholder="e.g. 77.2090"
+        <View style={styles.gpsAction}>
+          <View style={{ flex: 1, marginRight: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <MapPin size={13} color={COLORS.textSecondary} />
+              <Text style={styles.gpsLabel}>
+                {currentLocation.lat != null && currentLocation.lng != null
+                  ? `${currentLocation.lat}, ${currentLocation.lng}`
+                  : 'No GPS coordinates yet'}
+              </Text>
+            </View>
+            {locMsg ? <Text style={styles.locFeedback}>{locMsg}</Text> : null}
+          </View>
+          <Button
+            title={locating ? 'Locating...' : 'Capture GPS'}
+            onPress={handleCaptureGps}
+            disabled={locating}
+            variant="outline"
+            size="small"
+            icon={<Navigation size={12} color={COLORS.textPrimary} />}
           />
         </View>
       </View>
 
-      <View style={styles.row}>
-        <View style={{ flex: 2, marginRight: 6 }}>
+      <View style={styles.rowWrap}>
+        <View style={{ flex: 2, minWidth: 220 }}>
           <Input
-            label="Current Location / Road Landmark"
+            label="Current location / landmark"
             value={currentLocation.address || ''}
             onChangeText={(txt) => updateLocationField('address', txt)}
             placeholder="e.g. NH-48 Toll Plaza, Sector 42"
             maxLength={200}
           />
         </View>
-        <View style={{ flex: 1, marginLeft: 6 }}>
+        <View style={{ flex: 1, minWidth: 110 }}>
           <Input
-            label="Est. ETA (mins)"
+            label="Latitude"
+            keyboardType="numeric"
+            value={currentLocation.lat !== undefined && currentLocation.lat !== null ? String(currentLocation.lat) : ''}
+            onChangeText={(txt) => updateLocationField('lat', txt ? txt.replace(/[^0-9.-]/g, '') : null)}
+            placeholder="28.6139"
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 110 }}>
+          <Input
+            label="Longitude"
+            keyboardType="numeric"
+            value={currentLocation.lng !== undefined && currentLocation.lng !== null ? String(currentLocation.lng) : ''}
+            onChangeText={(txt) => updateLocationField('lng', txt ? txt.replace(/[^0-9.-]/g, '') : null)}
+            placeholder="77.2090"
+          />
+        </View>
+        <View style={{ width: 100 }}>
+          <Input
+            label="ETA (min)"
             keyboardType="numeric"
             value={ems.etaMinutes !== undefined && ems.etaMinutes !== null ? String(ems.etaMinutes) : ''}
             onChangeText={(txt) => updateEms({ etaMinutes: txt ? Number(txt.replace(/[^0-9]/g, '')) : null })}
-            placeholder="e.g. 14"
+            placeholder="14"
             maxLength={3}
           />
         </View>
       </View>
 
-      {/* Ambulance & Hospital Direct Contact Numbers */}
-      <View style={styles.contactSectionBox}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
-          <Truck size={16} color={COLORS.primary} style={{ marginRight: 6 }} />
-          <Text style={styles.contactBoxTitle}>DIRECT AMBULANCE & HOSPITAL CALL / SMS CHANNELS</Text>
+      <View style={styles.rowWrap}>
+        <View style={{ flex: 1, minWidth: 160 }}>
+          <Input
+            label="Ambulance unit ID"
+            value={ems.ambulanceId || ''}
+            onChangeText={(txt) => updateEms({ ambulanceId: txt })}
+            placeholder="AMB-108-A"
+            maxLength={40}
+          />
         </View>
-
-        <View style={styles.row}>
-          <View style={{ flex: 1, marginRight: 6 }}>
-            <Input
-              label="Ambulance Unit / Vehicle ID"
-              value={ems.ambulanceId || ''}
-              onChangeText={(txt) => updateEms({ ambulanceId: txt })}
-              placeholder="e.g. AMB-108-A"
-              maxLength={40}
-            />
-          </View>
-          <View style={{ flex: 1, marginLeft: 6 }}>
-            <Input
-              label="Paramedic / Crew Lead"
-              value={ems.ambulanceCrewName || ''}
-              onChangeText={(txt) => updateEms({ ambulanceCrewName: txt })}
-              placeholder="e.g. EMT R. Kumar"
-              maxLength={80}
-            />
-          </View>
+        <View style={{ flex: 1, minWidth: 160 }}>
+          <Input
+            label="Paramedic / crew lead"
+            value={ems.ambulanceCrewName || ''}
+            onChangeText={(txt) => updateEms({ ambulanceCrewName: txt })}
+            placeholder="EMT R. Kumar"
+            maxLength={80}
+          />
         </View>
-
-        <View style={styles.row}>
-          <View style={{ flex: 1, marginRight: 6 }}>
-            <Input
-              label="Ambulance Direct Phone (Call / SMS)"
-              keyboardType="phone-pad"
-              value={ems.ambulancePhone || ''}
-              onChangeText={(txt) => updateEms({ ambulancePhone: txt })}
-              placeholder="e.g. +919876543210"
-              maxLength={25}
-            />
-          </View>
-          <View style={{ flex: 1, marginLeft: 6 }}>
-            <Input
-              label="Referring Hospital Desk Phone"
-              keyboardType="phone-pad"
-              value={ems.referringHospitalPhone || ''}
-              onChangeText={(txt) => updateEms({ referringHospitalPhone: txt })}
-              placeholder="e.g. +911126590000"
-              maxLength={25}
-            />
-          </View>
+        <View style={{ flex: 1, minWidth: 160 }}>
+          <Input
+            label="Ambulance phone"
+            keyboardType="phone-pad"
+            value={ems.ambulancePhone || ''}
+            onChangeText={(txt) => updateEms({ ambulancePhone: txt })}
+            placeholder="+91 98765 43210"
+            maxLength={25}
+          />
         </View>
-
-        <Input
-          label="Receiving Hospital ER Desk Phone (optional)"
-          keyboardType="phone-pad"
-          value={ems.receivingHospitalPhone || ''}
-          onChangeText={(txt) => updateEms({ receivingHospitalPhone: txt })}
-          placeholder="e.g. +911126591111"
-          maxLength={25}
-        />
       </View>
-    </Card>
+
+      <View style={styles.rowWrap}>
+        <View style={{ flex: 1, minWidth: 200 }}>
+          <Input
+            label="Referring hospital desk phone"
+            keyboardType="phone-pad"
+            value={ems.referringHospitalPhone || ''}
+            onChangeText={(txt) => updateEms({ referringHospitalPhone: txt })}
+            placeholder="+91 11 2659 0000"
+            maxLength={25}
+            style={{ marginBottom: 0 }}
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 200 }}>
+          <Input
+            label="Receiving hospital ER phone"
+            keyboardType="phone-pad"
+            value={ems.receivingHospitalPhone || ''}
+            onChangeText={(txt) => updateEms({ receivingHospitalPhone: txt })}
+            placeholder="+91 11 2659 1111"
+            maxLength={25}
+            style={{ marginBottom: 0 }}
+          />
+        </View>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  folioCard: {
-    borderTopWidth: 3,
-    borderTopColor: COLORS.secondary,
+  wrap: {
+    paddingTop: 4,
+  },
+  topRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    alignItems: 'flex-end',
+    marginBottom: 12,
   },
   fieldLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-    marginBottom: 8,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+    marginBottom: 5,
   },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginBottom: 14,
+    gap: 6,
   },
   statusChip: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: 1.5,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: '#F8FAFC',
-    marginRight: 8,
-    marginBottom: 6,
+    backgroundColor: '#FFFFFF',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
-  chipText: {
+  statusText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
   },
-  gpsBanner: {
+  gpsAction: {
+    flex: 1,
+    minWidth: 240,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12,
-  },
-  gpsTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: COLORS.primary,
-  },
-  gpsSub: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-  },
-  locFeedback: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#047857',
-    marginBottom: 10,
-  },
-  row: {
-    flexDirection: 'row',
-  },
-  contactSectionBox: {
-    marginTop: 6,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: COLORS.surfaceSubtle,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
-    padding: 12,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
-  contactBoxTitle: {
+  gpsLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textPrimary,
+  },
+  locFeedback: {
     fontSize: 11,
-    fontWeight: '800',
-    color: COLORS.primary,
-    letterSpacing: 0.6,
-  }
+    color: COLORS.success,
+    marginTop: 2,
+  },
+  rowWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 2,
+  },
 });

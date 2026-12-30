@@ -471,7 +471,7 @@ export function ScreeningReferralView({ onShowQR, onSelectTransfer }) {
       {/* Title & Navigation Subtabs */}
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>PATIENT SCREENING & REFERRALS</Text>
+          <Text style={styles.title}>Screenings & Referrals</Text>
           <Text style={styles.subtitle}>
             Clinical Intake Triage, Receiving Doctor Assignment & Ownership Management
           </Text>
@@ -504,7 +504,7 @@ export function ScreeningReferralView({ onShowQR, onSelectTransfer }) {
           style={[styles.tabButton, activeTab === 'flagged' && styles.tabButtonActive]}
         >
           <Text style={[styles.tabButtonText, activeTab === 'flagged' && styles.tabButtonTextActive]}>
-            ⚠️ Flagged Screenings
+            Flagged Screenings
           </Text>
         </TouchableOpacity>
 
@@ -1917,22 +1917,25 @@ export function ScreeningReferralView({ onShowQR, onSelectTransfer }) {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
-    backgroundColor: COLORS.background
+    padding: 20,
+    backgroundColor: COLORS.background,
+    maxWidth: 1180,
+    width: '100%',
+    alignSelf: 'center',
   },
   header: {
-    marginBottom: 14
+    marginBottom: 14,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: COLORS.primary,
-    letterSpacing: 0.5
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.3,
   },
   subtitle: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
-    marginTop: 2
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginTop: 2,
   },
   successBanner: {
     flexDirection: 'row',
@@ -1971,29 +1974,34 @@ const styles = StyleSheet.create({
   tabRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginBottom: 16
-  },
-  tabButton: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
+    gap: 4,
+    marginBottom: 14,
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 8,
+    padding: 3,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: '#FFF',
-    marginRight: 8,
-    marginBottom: 8
+    alignSelf: 'flex-start',
+  },
+  tabButton: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    backgroundColor: 'transparent',
   },
   tabButtonActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   tabButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: COLORS.textPrimary
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
   },
   tabButtonTextActive: {
-    color: '#FFF'
+    color: COLORS.textPrimary,
+    fontWeight: '600',
   },
   referralFilterBar: {
     flexDirection: 'row',

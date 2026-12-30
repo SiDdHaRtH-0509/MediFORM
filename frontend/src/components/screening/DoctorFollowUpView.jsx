@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal } from 'react-native';
 import { Card, Button, Input, Badge } from '../ui/Controls';
-import { COLORS } from '../../constants/theme';
+import { COLORS, RADIUS } from '../../constants/theme';
 import { api } from '../../services/api';
 
 export function DoctorFollowUpView() {
@@ -428,81 +428,95 @@ export function DoctorFollowUpView() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 16,
-    backgroundColor: '#F8FAFC'
+    padding: 20,
+    backgroundColor: COLORS.background,
+    maxWidth: 1180,
+    width: '100%',
+    alignSelf: 'center',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16
+    marginBottom: 14,
+    flexWrap: 'wrap',
+    gap: 10,
   },
   title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#0F172A'
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.3,
   },
   subtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 2
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginTop: 2,
   },
   kpiRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
-    marginBottom: 16
+    marginBottom: 14,
   },
   kpiCard: {
     flex: 1,
-    backgroundColor: '#FFF',
+    minWidth: 140,
+    backgroundColor: '#FFFFFF',
     padding: 12,
-    borderRadius: 8,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center'
+    borderColor: COLORS.border,
+    alignItems: 'flex-start',
   },
   kpiActive: {
     borderColor: COLORS.primary,
-    backgroundColor: '#EFF6FF'
+    backgroundColor: COLORS.primarySoft,
   },
   kpiValue: {
     fontSize: 22,
-    fontWeight: 'bold',
-    color: '#1E293B'
+    fontWeight: '700',
+    color: COLORS.textPrimary,
   },
   kpiLabel: {
     fontSize: 11,
-    color: '#64748B',
-    marginTop: 4,
-    fontWeight: '600'
+    color: COLORS.textMuted,
+    marginTop: 2,
+    fontWeight: '600',
   },
   controlsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16
+    gap: 10,
+    marginBottom: 14,
   },
   chipGroup: {
     flexDirection: 'row',
-    gap: 6
+    flexWrap: 'wrap',
+    gap: 4,
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: RADIUS.sm,
+    padding: 2,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#E2E8F0'
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.sm - 1,
   },
   filterChipActive: {
-    backgroundColor: COLORS.primary
+    backgroundColor: COLORS.primary,
   },
   filterChipText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#475569'
+    color: COLORS.textSecondary,
   },
   cardItem: {
-    marginBottom: 12,
-    padding: 14
+    marginBottom: 10,
   },
   cardHeader: {
     flexDirection: 'row',

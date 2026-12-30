@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Card, Input, Button, Badge } from '../ui/Controls';
-import { COLORS } from '../../constants/theme';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform } from 'react-native';
+import { Input, Button, Badge, PageHeader, EmptyState } from '../ui/Controls';
+import { COLORS, RADIUS } from '../../constants/theme';
 import { api } from '../../services/api';
+import { QrCode, ArrowRight, Clock, Search, RefreshCw, History } from 'lucide-react-native';
 
 export function TransferHistoryView({ onSelectTransfer, onViewTimeline, onShowQR }) {
   const [tab, setTab] = useState('issued'); // 'issued' | 'scanned'
@@ -24,13 +25,13 @@ export function TransferHistoryView({ onSelectTransfer, onViewTimeline, onShowQR
         : await api.getRecipientScannedHistory();
       setTransfers(res.transfers || []);
     } catch (err) {
-      setError(err.message || 'Failed to fetch history.');
+      setError(err.message || 'Failed to fetch transfer history.');
     } finally {
       setLoading(false);
     }
   };
 
-  const filteredTransfers = transfers.filter(t => {
+  const filteredTransfers = transfers.filter((t) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -42,175 +43,308 @@ export function TransferHistoryView({ onSelectTransfer, onViewTimeline, onShowQR
     );
   });
 
+  const getPriorityVariant = (p) => {
+    if (p === 'Emergency') return 'critical';
+    if (p === 'Urgent') return 'warning';
+    return 'neutral';
+  };
+
+  const getStatusVariant = (st) => {
+    if (st === 'DISCREPANCY') return 'critical';
+    if (st === 'RECEIVED' || st === 'ACKNOWLEDGED') return 'success';
+    if (st === 'IN_TRANSIT') return 'info';
+    return 'neutral';
+  };
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.tabHeader}>
-        <TouchableOpacity
-          onPress={() => setTab('issued')}
-          style={[styles.tabBtn, tab === 'issued' && styles.activeTab]}
-        >
-          <Text style={[styles.tabText, tab === 'issued' && styles.activeTabText]}>Doctor Issued</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => setTab('scanned')}
-          style={[styles.tabBtn, tab === 'scanned' && styles.activeTab]}
-        >
-          <Text style={[styles.tabText, tab === 'scanned' && styles.activeTabText]}>Recipient Scanned</Text>
-        </TouchableOpacity>
-      </View>
-
-      <Input
-        placeholder="Search by Patient Name, Patient ID, Hospital, or Diagnosis..."
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        maxLength={100}
+      <PageHeader
+        title="Transfers"
+        subtitle="Audit-tracked outgoing and received patient transfer folios"
+        right={
+          <Button
+            title="Refresh"
+            onPress={fetchHistory}
+            variant="outline"
+            size="small"
+            icon={<RefreshCw size={13} color={COLORS.textSecondary} />}
+          />
+        }
       />
 
-      {loading && <Text style={styles.infoText}>Loading transfer history...</Text>}
-      {error && <Text style={styles.errorText}>{error}</Text>}
+      <View style={styles.toolbar}>
+        <View style={styles.tabs}>
+          <TouchableOpacity
+            onPress={() => setTab('issued')}
+            style={[styles.tabBtn, tab === 'issued' && styles.tabBtnActive]}
+          >
+            <Text style={[styles.tabText, tab === 'issued' && styles.tabTextActive]}>
+              Issued by me
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setTab('scanned')}
+            style={[styles.tabBtn, tab === 'scanned' && styles.tabBtnActive]}
+          >
+            <Text style={[styles.tabText, tab === 'scanned' && styles.tabTextActive]}>
+              Received / Scanned
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-      {!loading && filteredTransfers.length === 0 && (
-        <Text style={styles.infoText}>No transfers found in this view.</Text>
-      )}
+        <View style={styles.searchWrap}>
+          <Search size={14} color={COLORS.textMuted} style={styles.searchIcon} />
+          <Input
+            placeholder="Search patient name, UHID, hospital, or diagnosis..."
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            maxLength={100}
+            style={{ marginBottom: 0, flex: 1 }}
+            inputStyle={{ paddingLeft: 32 }}
+          />
+        </View>
+      </View>
 
-      {filteredTransfers.map((item) => (
-        <Card key={item._id} style={{ marginBottom: 12 }}>
-          <View style={styles.cardHeader}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.patientName}>{item.nam}</Text>
-              <Text style={styles.subText}>ID: <Text style={styles.bold}>{item.pid}</Text> | Age: {item.age} | BG: {item.bg}</Text>
+      {error ? (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      ) : null}
+
+      {loading ? (
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator size="small" color={COLORS.primary} />
+          <Text style={styles.loadingText}>Loading transfers...</Text>
+        </View>
+      ) : filteredTransfers.length === 0 ? (
+        <EmptyState
+          icon={<History size={26} color={COLORS.textMuted} />}
+          title="No transfers found"
+          subtitle="Transfers matching this tab and search filter will appear here."
+        />
+      ) : (
+        <View style={styles.tableCard}>
+          <View style={styles.tableHeader}>
+            <Text style={[styles.th, { flex: 1.9 }]}>Patient</Text>
+            <Text style={[styles.th, { flex: 2.1 }]}>Route & Diagnosis</Text>
+            <Text style={[styles.th, { flex: 1.2 }]}>Status</Text>
+            <Text style={[styles.th, { flex: 0.9 }]}>Date</Text>
+            <Text style={[styles.th, { width: 220, textAlign: 'right' }]}>Actions</Text>
+          </View>
+
+          {filteredTransfers.map((item, idx) => (
+            <View
+              key={item._id}
+              style={[styles.row, idx === filteredTransfers.length - 1 && { borderBottomWidth: 0 }]}
+            >
+              <View style={{ flex: 1.9, paddingRight: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <Text style={styles.patientName}>{item.nam}</Text>
+                  <Badge
+                    label={item.priority || 'Routine'}
+                    variant={getPriorityVariant(item.priority)}
+                    dot={item.priority === 'Emergency'}
+                  />
+                </View>
+                <Text style={styles.meta}>
+                  {item.pid} · {item.age || '—'}y · {item.bg || '—'}
+                </Text>
+              </View>
+
+              <View style={{ flex: 2.1, paddingRight: 10 }}>
+                <Text style={styles.route} numberOfLines={1}>
+                  {item.fh} → {item.th}
+                </Text>
+                <Text style={styles.meta} numberOfLines={1}>
+                  {item.pd || 'No primary diagnosis'}
+                </Text>
+              </View>
+
+              <View style={{ flex: 1.2, paddingRight: 8 }}>
+                <Badge
+                  label={(item.status || 'PENDING').replace(/_/g, ' ')}
+                  variant={getStatusVariant(item.status)}
+                />
+              </View>
+
+              <View style={{ flex: 0.9, paddingRight: 8 }}>
+                <Text style={styles.dateText}>
+                  {item.submittedAt ? new Date(item.submittedAt).toLocaleDateString() : '—'}
+                </Text>
+                <Text style={styles.meta} numberOfLines={1}>
+                  {item.issuerUsername ? item.issuerUsername.split('@')[0] : ''}
+                </Text>
+              </View>
+
+              <View style={styles.actionsCell}>
+                {onShowQR && (
+                  <Button
+                    title="QR"
+                    onPress={() => onShowQR(item)}
+                    variant="outline"
+                    size="small"
+                    icon={<QrCode size={12} color={COLORS.textSecondary} />}
+                  />
+                )}
+                <Button
+                  title="Timeline"
+                  onPress={() => onViewTimeline(item.pid)}
+                  variant="outline"
+                  size="small"
+                  icon={<Clock size={12} color={COLORS.textSecondary} />}
+                />
+                <Button
+                  title="Open"
+                  onPress={() => onSelectTransfer(item)}
+                  variant="outlinePrimary"
+                  size="small"
+                  icon={<ArrowRight size={12} color={COLORS.primary} />}
+                />
+              </View>
             </View>
-            <Badge
-              label={item.priority || 'Routine'}
-              variant={item.priority === 'Emergency' ? 'critical' : 'warning'}
-            />
-          </View>
-
-          <Text style={styles.hospitals}>{item.fh} ➔ {item.th}</Text>
-          <Text style={styles.diagnosis}>Diagnosis: {item.pd}</Text>
-          <Text style={styles.metaLine}>
-            Doctor: {item.issuerUsername} | Date: {new Date(item.submittedAt).toLocaleDateString()}
-          </Text>
-
-          <View style={styles.statusRow}>
-            <Badge
-              label={`Status: ${item.status}`}
-              variant={item.status === 'DISCREPANCY' ? 'critical' : (item.status === 'RECEIVED' ? 'success' : 'info')}
-            />
-            {item.isCurrent && <Badge label="v1 (Current)" variant="neutral" style={{ marginLeft: 6 }} />}
-          </View>
-
-          <View style={styles.btnRow}>
-            {onShowQR && (
-              <Button
-                title="Show Secure QR"
-                onPress={() => onShowQR(item)}
-                variant="secondary"
-                size="small"
-                style={{ flex: 1, marginRight: 4 }}
-              />
-            )}
-            <Button
-              title="Open View"
-              onPress={() => onSelectTransfer(item)}
-              variant="primary"
-              size="small"
-              style={{ flex: 1, marginHorizontal: 2 }}
-            />
-            <Button
-              title="Timeline"
-              onPress={() => onViewTimeline(item.pid)}
-              variant="outline"
-              size="small"
-              style={{ flex: 1, marginLeft: 4 }}
-            />
-          </View>
-        </Card>
-      ))}
+          ))}
+        </View>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
-    maxWidth: 700,
+    padding: 20,
+    maxWidth: 1180,
     alignSelf: 'center',
     width: '100%',
+    paddingBottom: 40,
   },
-  tabHeader: {
+  toolbar: {
     flexDirection: 'row',
-    marginBottom: 16,
-    borderBottomWidth: 2,
-    borderBottomColor: COLORS.border,
+    flexWrap: 'wrap',
+    gap: 12,
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  tabs: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: RADIUS.sm,
+    padding: 2,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   tabBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: RADIUS.sm - 1,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
   },
-  activeTab: {
-    borderBottomWidth: 3,
-    borderBottomColor: COLORS.primary,
+  tabBtnActive: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   tabText: {
-    fontSize: 15,
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+  },
+  tabTextActive: {
+    color: COLORS.textPrimary,
     fontWeight: '600',
-    color: COLORS.textSecondary,
   },
-  activeTabText: {
-    color: COLORS.primary,
-    fontWeight: '800',
+  searchWrap: {
+    flex: 1,
+    minWidth: 260,
+    position: 'relative',
+    justifyContent: 'center',
   },
-  infoText: {
-    textAlign: 'center',
-    color: COLORS.textSecondary,
-    marginVertical: 20,
+  searchIcon: {
+    position: 'absolute',
+    left: 10,
+    zIndex: 2,
+  },
+  errorBox: {
+    backgroundColor: COLORS.criticalBg,
+    borderWidth: 1,
+    borderColor: COLORS.criticalBorder,
+    borderRadius: RADIUS.md,
+    padding: 10,
+    marginBottom: 12,
   },
   errorText: {
     color: COLORS.critical,
-    textAlign: 'center',
-    marginVertical: 10,
+    fontSize: 12,
+    fontWeight: '500',
   },
-  cardHeader: {
+  loadingWrap: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+    gap: 8,
+  },
+  loadingText: {
+    fontSize: 13,
+    color: COLORS.textMuted,
+  },
+  tableCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
+  },
+  tableHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surfaceSubtle,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  th: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   patientName: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: COLORS.textPrimary,
-  },
-  subText: {
     fontSize: 13,
-    color: COLORS.textSecondary,
-  },
-  hospitals: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.primary,
-    marginVertical: 2,
-  },
-  diagnosis: {
-    fontSize: 14,
+    fontWeight: '600',
     color: COLORS.textPrimary,
   },
-  metaLine: {
+  route: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: COLORS.textPrimary,
+  },
+  dateText: {
     fontSize: 12,
-    color: COLORS.textSecondary,
-    marginTop: 2,
-    marginBottom: 6,
-  },
-  bold: {
-    fontWeight: '700',
+    fontWeight: '500',
     color: COLORS.textPrimary,
   },
-  statusRow: {
-    flexDirection: 'row',
-    marginBottom: 10,
+  meta: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    marginTop: 2,
   },
-  btnRow: {
+  actionsCell: {
+    width: 220,
     flexDirection: 'row',
-  }
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 6,
+  },
 });
