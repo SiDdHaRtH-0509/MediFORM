@@ -18,6 +18,27 @@ function sanitizeConnectionError(err) {
   return raw.replace(/(mongodb(?:\+srv)?:\/\/)[^@\s]+@/gi, '$1[REDACTED]@');
 }
 
+function formatConnectionDiagnostics(err) {
+  const parts = [];
+  if (err && err.name) parts.push(`name=${err.name}`);
+  if (err && err.code) parts.push(`code=${err.code}`);
+  if (err && err.reason && err.reason.type) parts.push(`topology=${err.reason.type}`);
+  if (err && err.reason && err.reason.servers && typeof err.reason.servers.values === 'function') {
+    const serverErrors = new Set();
+    for (const desc of err.reason.servers.values()) {
+      if (desc && desc.error) {
+        const msg = sanitizeConnectionError(desc.error);
+        const code = desc.error.code ? `(${desc.error.code}) ` : '';
+        serverErrors.add(`${code}${msg}`);
+      }
+    }
+    if (serverErrors.size > 0) {
+      parts.push(`reasons=[${Array.from(serverErrors).slice(0, 3).join('; ')}]`);
+    }
+  }
+  return parts.length > 0 ? ` [${parts.join(' | ')}]` : '';
+}
+
 let serverInstance = null;
 let memoryServerInstance = null;
 
@@ -33,9 +54,10 @@ async function startServer() {
   const isPlaceholderUri = MONGODB_URI.includes('<db_username>') || MONGODB_URI.includes('<password>');
 
   const mongoOptions = {
-    serverSelectionTimeoutMS: 5000,
+    serverSelectionTimeoutMS: 15000,
+    connectTimeoutMS: 15000,
     maxPoolSize: 25,
-    minPoolSize: 5,
+    minPoolSize: 1,
     socketTimeoutMS: 45000,
     ...(isStrictEnv ? { tls: true } : {})
   };
@@ -48,13 +70,14 @@ async function startServer() {
     try {
       console.log('Attempting to connect to MongoDB...');
       await mongoose.connect(MONGODB_URI, mongoOptions);
-      console.log('Successfully connected to MongoDB server (pool size 5-25).');
+      console.log('Successfully connected to MongoDB server (pool size 1-25).');
     } catch (err) {
       const safeMessage = sanitizeConnectionError(err);
+      const diagnostics = formatConnectionDiagnostics(err);
       if (isStrictEnv) {
-        throw new Error(`${process.env.NODE_ENV} MongoDB connection failed: ${safeMessage}`);
+        throw new Error(`${process.env.NODE_ENV} MongoDB connection failed: ${safeMessage}${diagnostics}`);
       }
-      console.warn(`Primary MongoDB URI connection failed (${safeMessage}). Falling back to In-Memory MongoDB...`);
+      console.warn(`Primary MongoDB URI connection failed (${safeMessage}${diagnostics}). Falling back to In-Memory MongoDB...`);
       await startInMemoryDatabase();
     }
   } else {
