@@ -1,0 +1,68 @@
+{
+  "executedAt": "2026-12-30T11:28:18.760Z",
+  "environment": {
+    "host": "local Windows (not cloud staging)",
+    "nodeVersion": "v24.11.1"
+  },
+  "failClosedStartupTests": [
+    {
+      "case": "missing_all_secrets",
+      "exitCode": 1,
+      "failedClosed": true,
+      "secretLeakedInLogs": false,
+      "durationMs": 1695,
+      "errorSummary": "Failed to start MediFORM server: Error: Production environment validation failed: JWT_SECRET must be set to a unique secret of at least 32 characters (defaults rejected). | ENCRYPTION_KEY (or AES_SECRET_KEY) must be set "
+    },
+    {
+      "case": "default_jwt_secret",
+      "exitCode": 1,
+      "failedClosed": true,
+      "secretLeakedInLogs": false,
+      "durationMs": 4617,
+      "errorSummary": "Failed to start MediFORM server: Error: Production environment validation failed: JWT_SECRET must be set to a unique secret of at least 32 characters (defaults rejected)."
+    },
+    {
+      "case": "wildcard_cors",
+      "exitCode": 1,
+      "failedClosed": true,
+      "secretLeakedInLogs": false,
+      "durationMs": 2295,
+      "errorSummary": "Failed to start MediFORM server: Error: Production environment validation failed: CORS_ORIGIN must not contain wildcard (*) entries in production."
+    },
+    {
+      "case": "malformed_hex_enc_key",
+      "exitCode": 1,
+      "failedClosed": true,
+      "secretLeakedInLogs": false,
+      "durationMs": 2137,
+      "errorSummary": "Failed to start MediFORM server: Error: Production environment validation failed: ENCRYPTION_KEY hex format must be exactly 64 hex characters (32 bytes)."
+    }
+  ],
+  "twoProcessLeaseTest": {
+    "scope": "2+ separate OS Node.js processes against shared ephemeral MongoMemoryServer (NOT cloud multi-instance)",
+    "raceWinners": 1,
+    "stealWhileHeldAcquired": true,
+    "failoverAfterExpiryAcquired": true,
+    "failoverDelayMs": 3114,
+    "immediateReacquireAfterRelease": true,
+    "offsetTickFinding": "CONFIRMED: releaseLease sets leaseUntil=now, so an offset instance can immediately re-execute within the same interval window."
+  },
+  "smtpFailureHandlingTest": {
+    "scope": "Unreachable local SMTP port 127.0.0.1:1 in NODE_ENV=production (no external network / no real email)",
+    "threwUncaughtError": false,
+    "challengeCreated": true,
+    "devOtpExposedInProd": false
+  },
+  "dbDisconnectHealthTest": {
+    "httpStatus": 503,
+    "reportedStatus": "DEGRADED_DB",
+    "reportedDatabase": "disconnected",
+    "passesFailLoudCheck": true
+  },
+  "twilioCodeAudit": {
+    "packageInstalled": false,
+    "sdkCallExists": false,
+    "deliveryCallbackExists": false,
+    "actualLine": "transferController.js:1249 only checks Boolean(process.env.TWILIO_ACCOUNT_SID) to set gatewayMode string."
+  }
+}

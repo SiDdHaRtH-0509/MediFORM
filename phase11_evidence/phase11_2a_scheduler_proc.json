@@ -1,0 +1,88 @@
+{
+  "executedAt": "2026-12-30T18:00:36.513Z",
+  "environment": "LOCAL_TWO_OS_PROCESSES_MONGODB_MEMORY_SERVER",
+  "pids": {
+    "instanceA": 22012,
+    "instanceB": 43424
+  },
+  "distinctProcesses": true,
+  "checks": {
+    "s01_a_acquires": {
+      "passed": true,
+      "fencingToken": 1
+    },
+    "s02_b_blocked_while_held": {
+      "passed": true,
+      "reason": "LEASE_HELD_OR_IN_COOLDOWN"
+    },
+    "s03_a_renews": {
+      "passed": true,
+      "renewed": true
+    },
+    "s04_b_still_blocked_after_renewal": {
+      "passed": true,
+      "reason": "LEASE_HELD_OR_IN_COOLDOWN"
+    },
+    "s05_a_releases_with_cooldown": {
+      "passed": true,
+      "cooldownMs": 2000
+    },
+    "s06_cooldown_blocks_offset_b": {
+      "passed": true,
+      "reason": "LEASE_HELD_OR_IN_COOLDOWN"
+    },
+    "s07_b_acquires_after_cooldown": {
+      "passed": true,
+      "fencingToken": 2
+    },
+    "s08_a_cannot_release_b": {
+      "passed": true,
+      "reason": "LEASE_NOT_OWNED_OR_STALE_TOKEN"
+    },
+    "s09_a_cannot_renew_b": {
+      "passed": true,
+      "reason": "LEASE_EXPIRED_OR_NOT_OWNED"
+    },
+    "s10_a_killed_holding_lease": {
+      "passed": true,
+      "fencingToken": 3,
+      "crashTtlMs": 2000
+    },
+    "s10b_b_waits_for_expiry": {
+      "passed": true
+    },
+    "s11_b_recovers_after_expiry": {
+      "passed": true,
+      "fencingToken": 4,
+      "failoverDelayMs": 2324
+    },
+    "s12_stale_fencing_token_rejected": {
+      "passed": true,
+      "reason": "LEASE_EXPIRED_OR_NOT_OWNED"
+    },
+    "s13_zero_duplicate_outcomes_and_single_lease_doc": {
+      "passed": true,
+      "leaseDocumentCount": 1,
+      "duplicateJobCount": 0,
+      "jobCyclesExecuted": [
+        {
+          "jobKey": "cycle-1",
+          "count": 1
+        },
+        {
+          "jobKey": "cycle-2",
+          "count": 1
+        },
+        {
+          "jobKey": "cycle-3-crash",
+          "count": 1
+        },
+        {
+          "jobKey": "cycle-3-recovered",
+          "count": 1
+        }
+      ]
+    }
+  },
+  "overallPassed": true
+}

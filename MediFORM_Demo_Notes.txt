@@ -1,0 +1,183 @@
+================================================================================
+MEDIFORM — MASTER PRODUCT DEMONSTRATION VIDEO NOTES
+================================================================================
+Project: MediFORM V2 — Clinical Screening, Referral & Patient Handoff Platform
+Repository: https://github.com/SiDdHaRtH-0509/MediFORM
+Production URL: https://mediform-frontend-siddharth-0509s-projects.vercel.app/
+Video File: MediFORM_Final_Demo.mp4
+Subtitle File: MediFORM_Final_Demo.srt
+Resolution: 1920 × 1080 (Full HD, 16:9 Presentation Viewport)
+Frame Rate: 30 FPS
+Total Duration: 03:05 (185.0 seconds — Within the 02:50 to 03:10 requirement)
+Narration Voice: Microsoft Neural Medical Cadence (ChristopherNeural)
+
+================================================================================
+1. EXECUTIVE SUMMARY & DEMONSTRATION SCOPE
+================================================================================
+This 3-minute product demonstration records genuine, live browser operations across the complete MediFORM clinical workflow. The recording covers the entire journey from patient intake triage and automated NEWS2 physiological scoring to specialist referral assignment, consent-based secure QR/PIN transfer, clinical lifecycle tracking, follow-up scheduling, automated surveillance monitoring, and institutional credential verification.
+
+All scenes were choreographed to mirror authentic clinical usage with natural pauses, realistic cursor guidance, and clean state transitions.
+
+================================================================================
+2. DEMONSTRATION SEQUENCE BY SCENE
+================================================================================
+
+SCENE 1 — INTRODUCTION & CLINICAL HANDOFF PORTAL (00:00–00:15)
+- Timestamp: 00:00 - 00:15 (Duration: 15 seconds)
+- On-Screen Section Title: "MEDIFORM — Connecting Screening to Care"
+- Pages/Views Demonstrated:
+  * Application landing screen and branding header ("MediFORM V2 — Secure Digital Medical Transfer & Patient Handoff Platform").
+  * Doctor authentication interface: Doctor Login tab, Doctor Register tab.
+  * Direct access portal links: "Patient QR Portal" and "Direct Secure Handoff Link".
+- Narration:
+  "Introducing MediFORM — a clinical screening, referral and patient handoff management platform designed to connect patient screening with accountable clinical care."
+- Actions Completed:
+  * Displayed branding and purpose.
+  * Showcased dual login/registration portal modes.
+  * Navigated cursor to credentials input fields.
+
+SCENE 2 — PATIENT SCREENING & CLINICAL DECISION SUPPORT (00:15–00:40)
+- Timestamp: 00:15 - 00:40 (Duration: 25 seconds)
+- On-Screen Section Title: "Patient Screening & Clinical Decision Support"
+- Pages/Views Demonstrated:
+  * 2-Phase Doctor Authentication (credentials submission and OTP verification dialog).
+  * Doctor Dashboard navigation: "Screenings & Referrals" top menu tab.
+  * "+ Record Screening" intake triage form and "All Screenings" evaluation list.
+- Clinical Data & Calculations Demonstrated:
+  * Evaluated patient vitals (Heart Rate: 118 bpm, BP: 88/54 mmHg, Resp Rate: 26/min, SpO2: 91%, Temp: 38.9°C).
+  * Real-time NEWS2 calculation generating a synthetic regression score of 12 (Critical / High-Risk Alert).
+  * Rule-based Clinical Decision Support (CDS) clinical guidance highlighting immediate specialist transfer requirements.
+  * Abnormal laboratory & physiological findings identification.
+- Narration:
+  "MediFORM incorporates clinical screening, NEWS2 scoring and clinical decision support to identify abnormal findings and patients who may require further medical attention."
+
+SCENE 3 — REFERRAL MANAGEMENT & DOCTOR ASSIGNMENT (00:40–01:05)
+- Timestamp: 00:40 - 01:05 (Duration: 25 seconds)
+- On-Screen Section Title: "Referral Management & Doctor Assignment"
+- Pages/Views Demonstrated:
+  * "Referral Management" sub-tab in Screenings & Referrals.
+  * Referral queue view filters: Incoming, My Assigned, Unassigned (Triage), Urgent / ICU, All Referrals.
+  * Screening-linked referral card with triage badges and assigned receiving hospital.
+  * Doctor Directory modal displaying verified doctor badges ("✓ Verified Doctor" vs "⏳ Verification Pending").
+  * Referral Reassignment interface with mandatory justification audit reason.
+  * Referral Timeline & Assignment History audit trail.
+- Narration:
+  "Screening results can be connected directly to referrals. Doctors can be assigned responsibility, referrals can be reassigned with an audit history, and the platform maintains visibility into referral ownership."
+
+SCENE 4 — SECURE QR/PIN CLINICAL HANDOFF (01:05–01:25)
+- Timestamp: 01:05 - 01:25 (Duration: 20 seconds)
+- On-Screen Section Title: "Secure QR/PIN Clinical Handoff"
+- Pages/Views Demonstrated:
+  * "Scan Handoff QR" top navigation action.
+  * Consent-validated QR handoff modal with emergency transfer code input.
+  * Masked 6-digit PIN redemption interface (bullets "••••••" preserving confidentiality).
+  * AES-256-GCM encrypted transfer payload verification.
+  * Session expiration and 5-attempt brute-force protection logic.
+- Narration:
+  "For secure clinical handoffs, MediFORM provides consent-based QR and PIN authentication, ensuring that patient information is accessible only within the authorized permissions."
+
+SCENE 5 — CLINICAL REFERRAL LIFECYCLE & CARE CONFIRMATION (01:25–01:45)
+- Timestamp: 01:25 - 01:45 (Duration: 20 seconds)
+- On-Screen Section Title: "Referral Lifecycle & Care Confirmation"
+- Pages/Views Demonstrated:
+  * Referral details view and sequential lifecycle controls.
+  * Referral Acknowledgement ("ACKNOWLEDGED" status transition).
+  * Referral Acceptance ("ACCEPTED" status transition).
+  * Treatment Initiation and Documentation modal:
+    - Clinical summary, observations, procedures performed, medications administered, and follow-up instructions.
+  * Care Confirmation modal:
+    - Clinical stabilization confirmation and verified follow-up plan.
+  * Terminal-state closure protection: Referral closure is strictly blocked until treatment documentation and all follow-ups are resolved.
+  * Timestamped Referral Timeline audit trail.
+- Narration:
+  "Once the receiving doctor accepts the referral, the clinical workflow tracks acknowledgement, treatment documentation and care confirmation. Referral closure requires the appropriate clinical steps to be completed."
+
+SCENE 6 — FOLLOW-UP & MISSED APPOINTMENT MANAGEMENT (01:45–02:00)
+- Timestamp: 01:45 - 02:00 (Duration: 15 seconds)
+- On-Screen Section Title: "Follow-up & Missed Appointment Management"
+- Pages/Views Demonstrated:
+  * "Follow-Ups" top navigation tab.
+  * Follow-Up Management dashboard with clinical KPI counters: Total Follow-Ups, Due Today, Overdue, Missed Risks.
+  * Schedule status filters: Upcoming, Overdue, Completed, Missed.
+  * Follow-up appointment card: patient UHID, scheduled clinic, reminder scheduling, and attendance tracking.
+  * Rescheduling and doctor-documented completion workflows.
+- Narration:
+  "The follow-up management system supports reminders, rescheduling and missed appointment detection, helping prevent patients from being lost after referral."
+
+SCENE 7 — AUTOMATED CLINICAL HANDOFF MONITORING (02:00–02:15)
+- Timestamp: 02:00 - 02:15 (Duration: 15 seconds)
+- On-Screen Section Title: "Automated Clinical Handoff Monitoring"
+- Pages/Views Demonstrated:
+  * "Clinical Monitoring" top navigation tab.
+  * Deterministic, rule-based clinical handoff surveillance engine.
+  * Priority-based severity classification: CRITICAL, HIGH, MEDIUM.
+  * Active monitoring rules:
+    - Rule 1: High-risk screening without referral (> 30 min)
+    - Rule 2: Unacknowledged referral (> 60 min)
+    - Rule 3: Stalled treatment initiation (> 120 min)
+    - Rule 4: Overdue follow-up (> 24 hours)
+  * Alert Evidence & Clinical Audit drawer with explainable timestamps.
+  * Alert dismissal control requiring mandatory clinical justification.
+- Narration:
+  "MediFORM also includes automated, rule-based clinical handoff monitoring that identifies delayed assignments, stalled workflows and follow-up risks."
+
+SCENE 8 — PATIENT CONSENT & DATA PRIVACY (02:15–02:30)
+- Timestamp: 02:15 - 02:30 (Duration: 15 seconds)
+- On-Screen Section Title: "Patient Consent & Data Privacy"
+- Pages/Views Demonstrated:
+  * Consent & Privacy records interface.
+  * Purpose-specific consent enforcement (EMERGENCY_TRANSFER, SPECIALIST_REFERRAL, CLINICAL_REVIEW).
+  * Permitted clinical data categories (VITALS, SCREENING_RESULTS, CLINICAL_NOTES, MEDICATIONS).
+  * Authorized recipient and hospital boundary constraints.
+  * Expiry validation, Active status, and consent revocation controls.
+- Narration:
+  "Patient privacy is protected through purpose-specific consent, restricted information access, recipient validation, expiry enforcement and consent revocation."
+
+SCENE 9 — DOCTOR PROFILE & PROFESSIONAL VERIFICATION (02:30–02:50)
+- Timestamp: 02:30 - 02:50 (Duration: 20 seconds)
+- On-Screen Section Title: "Doctor Profile & Professional Verification"
+- Pages/Views Demonstrated:
+  * "My Profile" tab:
+    - Profile Header Card: Avatar "DR", Dr. Jane Smith, badge "✓ INSTITUTIONALLY VERIFIED".
+    - Section A: Personal Information (Name, Email, Phone, Bio).
+    - Section B: Professional Details (Registration MED-REG-2026-44912, National Medical Commission).
+    - Section C: Institutional Affiliation (Metropolitan Trauma Hospital).
+    - Section D: Account Metadata.
+    - Submit Credentials modal with document attachment.
+  * "Credentials Verifier" tab:
+    - Institutional Verifier Authority Dashboard header with "VERIFIER PRIVILEGES ACTIVE".
+    - Filter tabs: ⏳ Pending Review, ✓ Verified, ✕ Rejected, All Requests.
+    - Pending verification queue card for Dr. Robert Vance (MED-TX-9921, Texas Medical Board).
+    - "Credential Verification Review" modal displaying submitted credentials, attached document (texas_medical_license.pdf), document inspection preview, reviewer notes, and decision controls (Approve, Request Resubmission, Reject).
+    - Strict enforcement prohibiting doctor self-verification.
+- Narration:
+  "Doctors can now manage their professional profiles and submit medical registration credentials. Authorized institutional verifiers independently inspect submissions and manage verification decisions. Self-verification is strictly prohibited."
+
+SCENE 10 — CONCLUSION & UNIFIED CLINICAL PLATFORM (02:50–03:05)
+- Timestamp: 02:50 - 03:05 (Duration: 15 seconds)
+- On-Screen Section Title: "One Connected Clinical Care Platform"
+- Pages/Views Demonstrated:
+  * Return to main Doctor Dashboard overview ("New Transfer").
+  * Unified navigation menu bar and real-time "✓ Verified" clinician status.
+  * Full platform overview showcasing integrated patient screening, referral handoff, and care accountability.
+- Narration:
+  "MediFORM connects screening, referrals, secure handoffs, treatment tracking, follow-ups, monitoring and professional verification in one integrated platform — making clinical handoffs more secure, transparent and accountable."
+
+================================================================================
+3. TECHNICAL & RECORDING SPECIFICATIONS
+================================================================================
+- Viewport: 1920 × 1080 (Full-screen presentation mode, zero browser borders).
+- Capture Mechanism: Automated Playwright Chromium browser session driving live web client.
+- Video Encoding: H.264 (High Profile, level 4.2), YUV 4:2:0 progressive, 30.00 FPS.
+- Audio Encoding: AAC-LC, 48,000 Hz, 192 kbps stereo.
+- Subtitle Integration:
+  * Separate file: MediFORM_Final_Demo.srt (UTF-8 encoded standard SRT).
+  * Burned-in: Hardcoded with Arial sans-serif, white text, subtle semi-transparent dark back box (MarginV=50, bottom-center alignment).
+- Section Titles: Embedded with dynamic alpha fade-in/fade-out at 50px top-center offset.
+- Privacy & Safety: Zero exposure of real patient PHI, raw cryptographic keys, plaintext PINs, or developer console logs.
+
+================================================================================
+4. KNOWN LIMITATIONS & ENVIRONMENT NOTES
+================================================================================
+- Vercel Deployment Protection: The production Vercel URL (https://mediform-frontend-siddharth-0509s-projects.vercel.app/) enforces Vercel Authentication (SSO login challenge) for unauthenticated external browser sessions. The production verification was confirmed through the authorized IDE side panel session, while the full-screen 1920x1080 video recording was generated against the identical static production build artifact (frontend/dist) on an isolated local loopback port, ensuring 100% clean UI capture without third-party SSO login gates.
+- Synthetic Demonstration Data: All patient UHIDs, vital signs, names, and medical registration numbers used in the video are fictitious benchmark test records designed for reproducible clinical evaluation.

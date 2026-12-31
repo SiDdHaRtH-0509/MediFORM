@@ -1,0 +1,102 @@
+{
+  "executedAt": "2026-12-30T11:19:53.974Z",
+  "methodology": "Mixed realistic clinical journeys (createTransfer, createScreening, getRecentTransfers, getReferrals, getMonitoringAlerts) across 3 synthetic hospitals on local Node v24 + MongoMemoryServer.",
+  "infrastructure": {
+    "nodeVersion": "v24.11.1",
+    "cpuCount": 12,
+    "platform": "win32",
+    "db": "mongodb-memory-server (ephemeral single node)"
+  },
+  "tiers": {
+    "c_5": {
+      "concurrency": 5,
+      "totalRequests": 60,
+      "wallMs": 1052,
+      "throughputRps": 57,
+      "errorRatePct": 0,
+      "duplicateOperations": 0,
+      "overallP50Ms": 67.22,
+      "overallP95Ms": 184.92,
+      "overallP99Ms": 266.59,
+      "byOperationP95Ms": {
+        "transfer": 266.59,
+        "screening": 266.31,
+        "recent": 184.92,
+        "referrals": 168.73,
+        "alerts": 235.12
+      },
+      "rssBeforeMb": 97.5,
+      "rssAfterMb": 112.4
+    },
+    "c_10": {
+      "concurrency": 10,
+      "totalRequests": 60,
+      "wallMs": 478,
+      "throughputRps": 125.5,
+      "errorRatePct": 0,
+      "duplicateOperations": 0,
+      "overallP50Ms": 66.33,
+      "overallP95Ms": 157.1,
+      "overallP99Ms": 180.06,
+      "byOperationP95Ms": {
+        "transfer": 161.39,
+        "screening": 180.06,
+        "recent": 108.33,
+        "referrals": 82.71,
+        "alerts": 101.21
+      },
+      "rssBeforeMb": 112.4,
+      "rssAfterMb": 116
+    },
+    "c_25": {
+      "concurrency": 25,
+      "totalRequests": 100,
+      "wallMs": 618,
+      "throughputRps": 161.8,
+      "errorRatePct": 0,
+      "duplicateOperations": 0,
+      "overallP50Ms": 132.21,
+      "overallP95Ms": 234,
+      "overallP99Ms": 239.89,
+      "byOperationP95Ms": {
+        "transfer": 235.33,
+        "screening": 238.43,
+        "recent": 156.9,
+        "referrals": 137.63,
+        "alerts": 170.28
+      },
+      "rssBeforeMb": 116,
+      "rssAfterMb": 131.9
+    },
+    "c_50": {
+      "concurrency": 50,
+      "totalRequests": 100,
+      "wallMs": 591,
+      "throughputRps": 169.2,
+      "errorRatePct": 0,
+      "duplicateOperations": 0,
+      "overallP50Ms": 243.1,
+      "overallP95Ms": 515.84,
+      "overallP99Ms": 551.95,
+      "byOperationP95Ms": {
+        "transfer": 515.84,
+        "screening": 551.95,
+        "recent": 401.39,
+        "referrals": 311.82,
+        "alerts": 351.29
+      },
+      "rssBeforeMb": 131.9,
+      "rssAfterMb": 155.8
+    }
+  },
+  "monitoringScanDurationMs": 3,
+  "monitoringScanStats": {
+    "scannedCount": 0,
+    "newAlertsCount": 0,
+    "activeAlertsCount": 0,
+    "resolvedAlertsCount": 0,
+    "notificationsDispatched": 0,
+    "errorsCount": 0
+  },
+  "monitoringAlertsCount": 0
+}

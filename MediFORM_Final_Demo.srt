@@ -1,0 +1,134 @@
+1
+00:00:00,500 --> 00:00:06,000
+Introducing MediFORM, an integrated clinical screening,
+referral and patient handoff platform.
+
+2
+00:00:06,200 --> 00:00:12,000
+MediFORM connects every stage of clinical care
+through one coordinated workflow,
+
+3
+00:00:12,200 --> 00:00:18,200
+from patient screening and secure handoffs to credential
+verification and follow-up management.
+
+4
+00:00:20,500 --> 00:00:25,800
+Let's begin with patient screening. After authenticating
+through our doctor portal, we access clinical intake.
+
+5
+00:00:26,000 --> 00:00:31,800
+MediFORM incorporates clinical screening and NEWS2 scoring
+to detect physiological instability.
+
+6
+00:00:32,000 --> 00:00:38,000
+Abnormal findings trigger clinical decision support,
+alerting clinicians to high-risk concerns—
+
+7
+00:00:38,200 --> 00:00:44,100
+such as Marcus Vance's critical score of 12,
+guiding accountable referral decisions.
+
+8
+00:00:45,500 --> 00:00:50,800
+Once a screening concern is identified,
+it connects directly to a clinical referral.
+
+9
+00:00:51,000 --> 00:00:56,500
+In Referral Management, attending doctors review
+incoming cases and assign clinical responsibility.
+
+10
+00:00:56,700 --> 00:01:02,500
+Case reassignment requires selecting from a verified clinician
+directory and providing mandatory clinical justification,
+
+11
+00:01:02,700 --> 00:01:08,600
+updating a chronological timeline that maintains
+complete visibility into referral ownership.
+
+12
+00:01:10,500 --> 00:01:16,000
+For secure clinical handoffs, MediFORM provides
+consent-based QR and PIN authentication.
+
+13
+00:01:16,200 --> 00:01:22,000
+Through the scan handoff portal, attending clinicians can scan transfer tokens
+or enter a temporary six-digit security PIN
+
+14
+00:01:22,200 --> 00:01:28,000
+to verify required access permissions
+before decrypting protected patient records.
+
+15
+00:01:30,500 --> 00:01:36,200
+Once the referral reaches the receiving doctor, the workflow advances
+through acknowledgement, acceptance and treatment documentation.
+
+16
+00:01:36,400 --> 00:01:42,200
+Clinicians record interventions directly in the case,
+maintaining comprehensive clinical documentation.
+
+17
+00:01:42,400 --> 00:01:48,800
+Care confirmation provides a final safety checkpoint before formal closure,
+contributing to a traceable clinical handoff history.
+
+18
+00:01:50,500 --> 00:01:56,800
+MediFORM also supports follow-up scheduling, automated patient reminders,
+rescheduling and missed appointment detection.
+
+19
+00:01:57,000 --> 00:02:03,800
+Doctors review pending appointments and document clinical completion,
+maintaining continuous patient care.
+
+20
+00:02:05,500 --> 00:02:11,500
+The monitoring dashboard identifies delayed assignments,
+unacknowledged referrals and follow-up risks.
+
+21
+00:02:11,700 --> 00:02:18,300
+Rule-based surveillance surfaces high-risk delays with clinical evidence,
+helping teams close handoff gaps.
+
+22
+00:02:20,500 --> 00:02:26,500
+Patient privacy is protected through purpose-specific consent,
+restricted categories and consent revocation.
+
+23
+00:02:26,700 --> 00:02:33,200
+Access is continuously evaluated against applicable permissions
+rather than an existing referral relationship.
+
+24
+00:02:35,500 --> 00:02:41,500
+Doctors manage their professional profiles and submit
+medical registration credentials for institutional review.
+
+25
+00:02:41,700 --> 00:02:48,700
+Authorized institutional verifiers independently inspect submissions,
+while self-verification is strictly prohibited.
+
+26
+00:02:50,500 --> 00:02:54,600
+MediFORM unifies screening, referrals,
+secure handoffs and follow-ups,
+
+27
+00:02:54,800 --> 00:02:59,100
+making clinical transitions transparent,
+secure and accountable.

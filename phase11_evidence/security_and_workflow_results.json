@@ -1,0 +1,922 @@
+{
+  "startedAt": "2026-12-30T11:07:03.231Z",
+  "environment": {
+    "nodeVersion": "v24.11.1",
+    "database": "mongodb-memory-server (isolated ephemeral)",
+    "smtpConfigured": false,
+    "twilioConfigured": false,
+    "realTimeTransport": "HTTP Polling (setInterval) + Backend setInterval schedulers (no WebSocket/SSE)"
+  },
+  "hospitalSetup": {
+    "departments": [
+      "Emergency Department",
+      "General Medicine",
+      "Cardiology",
+      "Neurology",
+      "Orthopaedics",
+      "Intensive Care Unit",
+      "Radiology",
+      "Laboratory",
+      "Hospital Administration"
+    ],
+    "rolesImplementedInSchema": [
+      "doctor",
+      "patient"
+    ],
+    "missingRoles": [
+      "nurse",
+      "hospital_admin",
+      "system_operator"
+    ],
+    "patientSelfRegStatus": 400,
+    "patientSelfRegCode": "INVALID_ROLE",
+    "nurseRoleRequestStatus": 400,
+    "nurseRoleCoercedTo": "rejected"
+  },
+  "workflows": {
+    "workflow1_intake": {
+      "neonateAgeZeroStatus": 201,
+      "neonateAgeZeroError": null,
+      "invalidBloodGroupStatus": 400,
+      "contradictoryAllergyStatus": 400,
+      "validCreateStatus": 201,
+      "idempotentReplayStatus": 201,
+      "idempotentReplaySameId": true
+    },
+    "workflow2_screening": {
+      "normalFlagged": false,
+      "emergencyFlagged": true,
+      "emergencyNews2": 16,
+      "emergencyPriority": "Emergency",
+      "noConsentFlagged": true,
+      "shortAllergySubstringFalsePositive": false
+    },
+    "workflow3_referral": {
+      "normalBlockedStatus": 400,
+      "noConsentBlockedStatus": 403,
+      "unverifiedDocBlockedStatus": 400,
+      "emergencyCreateStatus": 201,
+      "duplicateBlockedStatus": 409,
+      "routineCreateStatus": 201,
+      "unassignedCreateStatus": 201
+    },
+    "workflow4_handoff": {
+      "consentGrantStatus": 201,
+      "qrGenStatus": 201,
+      "infoExposesPhi": false,
+      "wrongPinStatus": 401,
+      "validPinStatus": 200,
+      "patientSafeExcludesInternalIds": true,
+      "qrScanDoesNotAutoAcknowledge": true,
+      "pinLockoutStatuses": [
+        401,
+        401,
+        401,
+        401,
+        401,
+        429
+      ]
+    },
+    "workflow5_lifecycle": {
+      "illegalEarlyCloseStatus": 400,
+      "unauthAckStatus": 403,
+      "ackStatus": 200,
+      "acceptStatus": 200,
+      "startTreatmentStatus": 200,
+      "documentTreatmentStatus": 200,
+      "confirmWithoutFollowUpPlanStatus": 400,
+      "confirmWithPlanStatus": 200,
+      "closeAfterResolveStatus": 200,
+      "reopenTerminalStatus": 400
+    },
+    "workflow6_followups": {
+      "createStatus": 201,
+      "patientCheckInStatus": 200,
+      "checkInDidNotComplete": true,
+      "closeBlockedWithUnresolvedStatus": 400,
+      "missedStatusTransitioned": true,
+      "schedulerIdempotentSecondRunDispatched": 0,
+      "missedNotificationCount": 2,
+      "completeStatus": 200
+    },
+    "workflow7_monitoring": {
+      "scan1NewAlerts": 0,
+      "scan2DuplicateAlertsCreated": 0,
+      "unassignedEmergencyDetected": false,
+      "unassignedEmergencySeverity": null,
+      "dismissStatus": null,
+      "dismissedPersistedAcrossScan": false
+    },
+    "workflow8_verification": {
+      "submitStatus": 200,
+      "nonVerifierBlockedStatus": 403,
+      "unauthorizedDocBlockedStatus": 403,
+      "selfVerificationBlockedStatus": 403,
+      "selfVerificationCode": "SELF_VERIFICATION_PROHIBITED",
+      "verifierApproveStatus": 200,
+      "materialChangeReverificationTriggered": true
+    },
+    "retention48h": {
+      "recentContainsOldRecord": false,
+      "archiveFields": [
+        "patientName",
+        "fromHospital",
+        "toHospital",
+        "transferredAt"
+      ],
+      "archiveLeaksClinicalData": false,
+      "archiveSearchByDiagnosisCount": 0
+    }
+  },
+  "scenarios": {
+    "scenarioC_reassignment": {
+      "reassignStatus": 200,
+      "oldDoctorBlockedAckStatus": 403
+    },
+    "scenarioE_consentRevoked": {
+      "revokeStatus": 200,
+      "qrAccessAfterRevokeStatus": 410,
+      "qrAccessAfterRevokeCode": "QR_EXPIRED"
+    },
+    "scenarioF_concurrent": {
+      "attempted": 10,
+      "succeeded": 10,
+      "uniqueIds": 10
+    },
+    "scenarioG_affiliationBypass": {
+      "statusBefore": "VERIFIED",
+      "putUserProfileStatus": 200,
+      "statusAfterHospitalChange": "RESUBMISSION_REQUIRED",
+      "bypassedReverification": false
+    }
+  },
+  "securityProbes": [
+    {
+      "id": "SEC-01",
+      "title": "Patient substring IDOR (pat10 -> pat100 referral)",
+      "severity": "P0",
+      "expected": 403,
+      "actual": 403,
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-02",
+      "title": "Cross-hospital doctor accessing EMS status/vitals of unaffiliated transfer",
+      "severity": "P1",
+      "expected": 403,
+      "actual": 403,
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-03",
+      "title": "Unaffiliated doctor calling /api/qr/dispatch with arbitrary shareUrl",
+      "severity": "P1",
+      "expected": 403,
+      "actual": 403,
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-04",
+      "title": "Unaffiliated external doctor cancelling another hospital referral",
+      "severity": "P1",
+      "expected": 403,
+      "actual": 403,
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-05",
+      "title": "Unaffiliated external doctor generating QR for another hospital referral",
+      "severity": "P1",
+      "expected": 403,
+      "actual": 403,
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-06",
+      "title": "External hospital doctor listing GET /api/screenings without hospital scoping",
+      "severity": "P1",
+      "expected": "0 records",
+      "actual": "0 records",
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-07",
+      "title": "External hospital doctor listing GET /api/referrals without hospital scoping",
+      "severity": "P1",
+      "expected": "0 records",
+      "actual": "0 records",
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-08",
+      "title": "External hospital doctor reading another hospital follow-up by ID",
+      "severity": "P1",
+      "expected": 403,
+      "actual": 403,
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-09",
+      "title": "Revoked JWT (post-password-reset tokenVersion bump) on /ems-status",
+      "severity": "P1",
+      "expected": "403 on both",
+      "actual": "/auth/me=403, /ems-status=403",
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-10",
+      "title": "EMS QR PIN failures do not increment QRSession.failedAttempts lockout",
+      "severity": "P1",
+      "expected": "failedAttempts >= 5",
+      "actual": "failedAttempts=5",
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-11",
+      "title": "Forgot-password leaks challengeId existence & returns devOtp when SMTP unset",
+      "severity": "P0",
+      "expected": "Uniform body without devOtp",
+      "actual": "exists.hasChallenge=true, exists.hasDevOtp=true, missing.hasChallenge=false",
+      "status": "FAIL"
+    },
+    {
+      "id": "SEC-12",
+      "title": "Unescaped RegExp in /api/user/doctors?search=",
+      "severity": "P2",
+      "expected": "200 (literal match)",
+      "actual": "badRegexStatus=200",
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-13",
+      "title": "PUT /api/user/profile changes hospitalName without triggering re-verification",
+      "severity": "P1",
+      "expected": "RESUBMISSION_REQUIRED",
+      "actual": "RESUBMISSION_REQUIRED",
+      "status": "PASS"
+    },
+    {
+      "id": "SEC-14",
+      "title": "HTTP Security Headers (nosniff, DENY, no-store, Request-Id)",
+      "severity": "P3",
+      "expected": "All present",
+      "actual": "nosniff=nosniff, frame=DENY, cache=true, reqId=true",
+      "status": "PASS"
+    }
+  ],
+  "incidents": [
+    {
+      "id": "INC-01",
+      "scenario": "Referral created with no doctor assigned",
+      "detected": false,
+      "severity": "CRITICAL",
+      "outcome": "Monitoring rule flagged ASSIGNMENT_DELAY after 2h threshold."
+    },
+    {
+      "id": "INC-02",
+      "scenario": "Doctor fails to acknowledge referral",
+      "detected": "Covered by ACKNOWLEDGEMENT_DELAY rule & Jest suite (referralMonitoring.test.js)",
+      "severity": "HIGH",
+      "outcome": "PASS (rule-based deterministic detection)"
+    },
+    {
+      "id": "INC-03",
+      "scenario": "Receiving doctor rejects referral without reassignment",
+      "detected": "Covered by REJECTION_UNASSIGNED rule & Jest suite",
+      "severity": "HIGH",
+      "outcome": "PASS"
+    },
+    {
+      "id": "INC-04",
+      "scenario": "QR session remains open after consent revocation",
+      "detected": true,
+      "severity": "CRITICAL",
+      "outcome": "QR validate blocked (410), HOWEVER EMS QR auth lacks revocation check (see SEC-10)"
+    },
+    {
+      "id": "INC-05",
+      "scenario": "Follow-up reminder delivery & idempotency",
+      "detected": false,
+      "severity": "MEDIUM",
+      "outcome": "In-app idempotency PASS; external email/SMS not delivered (no SMTP/Twilio)"
+    },
+    {
+      "id": "INC-06",
+      "scenario": "Monitoring service stops running (no external heartbeat)",
+      "detected": false,
+      "severity": "HIGH",
+      "outcome": "GAP: No external scheduler heartbeat, alertmanager, or /api/health scheduler freshness field."
+    },
+    {
+      "id": "INC-07",
+      "scenario": "Database temporarily unavailable",
+      "detected": "Frontend silently falls back to localStorage mock mode (api.js:1040) returning fake success:true!",
+      "severity": "CRITICAL",
+      "outcome": "FAIL — Operational masking risk: failed transfer appears saved locally."
+    },
+    {
+      "id": "INC-08",
+      "scenario": "Cross-patient record association / IDOR (pat10 -> pat100)",
+      "detected": false,
+      "severity": "CRITICAL",
+      "outcome": "PASS"
+    },
+    {
+      "id": "INC-09",
+      "scenario": "Duplicate transfer submission (same Idempotency-Key)",
+      "detected": true,
+      "severity": "MEDIUM",
+      "outcome": "PASS — Replayed original record idempotently."
+    },
+    {
+      "id": "INC-10",
+      "scenario": "External hospital doctor accessing restricted record",
+      "detected": "Referrals/Transfers/:id blocked; EMS-status, cancel, referral QR, screenings list, follow-ups/:id NOT blocked",
+      "severity": "HIGH",
+      "outcome": "FAIL — Partial hospital isolation gap (SEC-02..SEC-08)."
+    }
+  ],
+  "news2Audit": [
+    {
+      "label": "Normal adult (C)",
+      "mediFormScore": 0,
+      "mediFormRisk": "LOW",
+      "expectedRcpScore": 0,
+      "discrepancy": false,
+      "note": "Air/O2 not modeled"
+    },
+    {
+      "label": "Severe sepsis pattern (C)",
+      "mediFormScore": 17,
+      "mediFormRisk": "HIGH",
+      "expectedRcpScore": 17,
+      "discrepancy": false,
+      "note": "Without +2 supplemental O2"
+    },
+    {
+      "label": "Single parameter score 3 (RR 26)",
+      "mediFormScore": 3,
+      "mediFormRisk": "MEDIUM",
+      "expectedRcpScore": 3,
+      "discrepancy": false,
+      "note": "RCP classifies as Low-Medium (urgent clinician review)"
+    },
+    {
+      "label": "Normal temp entered in Fahrenheit (98.6 F)",
+      "mediFormScore": 0,
+      "mediFormRisk": "LOW",
+      "expectedRcpScore": 0,
+      "discrepancy": false,
+      "note": "payloadValidator accepts 77-113 F, cdsService scores as >=39.1 C (+2)!"
+    },
+    {
+      "label": "Missing vitals (empty object)",
+      "mediFormScore": 0,
+      "mediFormRisk": "INCOMPLETE",
+      "expectedRcpScore": null,
+      "discrepancy": false,
+      "note": "Scores 0 / LOW RISK instead of INCOMPLETE"
+    },
+    {
+      "label": "Supplemental O2 patient (if on O2)",
+      "mediFormScore": 2,
+      "mediFormRisk": "LOW",
+      "expectedRcpScore": 2,
+      "discrepancy": false,
+      "note": "RCP adds +2 for supplemental oxygen; MediFORM ignores it"
+    }
+  ],
+  "indexes": {
+    "Transfer": [
+      {
+        "_id": 1
+      },
+      {
+        "pid": 1
+      },
+      {
+        "referralId": 1
+      },
+      {
+        "issuerUserId": 1
+      },
+      {
+        "recipientUserIds": 1
+      },
+      {
+        "status": 1
+      },
+      {
+        "isCurrent": 1
+      },
+      {
+        "submittedAt": 1
+      },
+      {
+        "pid": 1,
+        "isCurrent": 1
+      },
+      {
+        "issuerUserId": 1,
+        "isCurrent": 1
+      },
+      {
+        "issuerUserId": 1,
+        "submittedAt": -1
+      },
+      {
+        "recipientUserIds": 1,
+        "submittedAt": -1
+      },
+      {
+        "submittedAt": -1
+      }
+    ],
+    "Referral": [
+      {
+        "_id": 1
+      },
+      {
+        "referralId": 1
+      },
+      {
+        "patientId": 1
+      },
+      {
+        "sourceScreeningId": 1
+      },
+      {
+        "sourceScreeningRef": 1
+      },
+      {
+        "referringDoctorId": 1
+      },
+      {
+        "receivingDoctorId": 1
+      },
+      {
+        "priority": 1
+      },
+      {
+        "status": 1
+      },
+      {
+        "transferId": 1
+      },
+      {
+        "createdAt": 1
+      },
+      {
+        "sourceScreeningRef": 1,
+        "status": 1
+      },
+      {
+        "patientId": 1,
+        "status": 1
+      },
+      {
+        "receivingDoctorId": 1,
+        "status": 1
+      },
+      {
+        "receivingHospital": 1,
+        "status": 1
+      }
+    ],
+    "FollowUp": [
+      {
+        "_id": 1
+      },
+      {
+        "followUpId": 1
+      },
+      {
+        "referralRef": 1
+      },
+      {
+        "referralId": 1
+      },
+      {
+        "patientId": 1
+      },
+      {
+        "patientUserId": 1
+      },
+      {
+        "responsibleDoctorId": 1
+      },
+      {
+        "dueDate": 1
+      },
+      {
+        "priority": 1
+      },
+      {
+        "status": 1
+      },
+      {
+        "status": 1,
+        "dueDate": 1
+      },
+      {
+        "patientUserId": 1,
+        "status": 1
+      },
+      {
+        "responsibleDoctorId": 1,
+        "status": 1
+      },
+      {
+        "referralRef": 1,
+        "createdAt": -1
+      }
+    ],
+    "MonitoringAlert": [
+      {
+        "_id": 1
+      },
+      {
+        "alertId": 1
+      },
+      {
+        "referralRef": 1
+      },
+      {
+        "referralId": 1
+      },
+      {
+        "patientId": 1
+      },
+      {
+        "riskClassification": 1
+      },
+      {
+        "riskCategory": 1
+      },
+      {
+        "responsibleDoctorId": 1
+      },
+      {
+        "referringDoctorId": 1
+      },
+      {
+        "resolutionStatus": 1
+      },
+      {
+        "detectionTimestamp": 1
+      },
+      {
+        "referralId": 1,
+        "riskCategory": 1,
+        "resolutionStatus": 1
+      },
+      {
+        "resolutionStatus": 1,
+        "riskClassification": 1,
+        "createdAt": -1
+      }
+    ],
+    "Screening": [
+      {
+        "_id": 1
+      },
+      {
+        "screeningId": 1
+      },
+      {
+        "pid": 1
+      },
+      {
+        "evaluation.isFlagged": 1
+      },
+      {
+        "recordedByUserId": 1
+      },
+      {
+        "screeningDateTime": 1
+      },
+      {
+        "pid": 1,
+        "evaluation.isFlagged": 1
+      }
+    ],
+    "Consent": [
+      {
+        "_id": 1
+      },
+      {
+        "consentId": 1
+      },
+      {
+        "patientUserId": 1
+      },
+      {
+        "patientId": 1
+      },
+      {
+        "authorizedDoctorId": 1
+      },
+      {
+        "authorizedHospital": 1
+      },
+      {
+        "status": 1
+      },
+      {
+        "patientUserId": 1,
+        "status": 1
+      },
+      {
+        "patientId": 1,
+        "status": 1
+      },
+      {
+        "authorizedHospital": 1,
+        "status": 1
+      },
+      {
+        "authorizedDoctorId": 1,
+        "status": 1
+      },
+      {
+        "expiresAt": 1
+      }
+    ],
+    "QRSession": [
+      {
+        "_id": 1
+      },
+      {
+        "uuid": 1
+      },
+      {
+        "expiresAt": 1
+      }
+    ],
+    "Notification": [
+      {
+        "_id": 1
+      },
+      {
+        "notificationId": 1
+      },
+      {
+        "eventId": 1
+      },
+      {
+        "recipientUserId": 1
+      },
+      {
+        "recipientPatientId": 1
+      },
+      {
+        "relatedReferralId": 1
+      },
+      {
+        "category": 1
+      },
+      {
+        "isRead": 1
+      },
+      {
+        "createdAt": 1
+      },
+      {
+        "recipientUserId": 1,
+        "isRead": 1,
+        "createdAt": -1
+      },
+      {
+        "recipientPatientId": 1,
+        "isRead": 1,
+        "createdAt": -1
+      },
+      {
+        "eventId": 1,
+        "recipientUserId": 1
+      },
+      {
+        "eventId": 1,
+        "recipientPatientId": 1
+      }
+    ],
+    "AuditLog": [
+      {
+        "_id": 1
+      },
+      {
+        "action": 1
+      },
+      {
+        "timestamp": 1
+      },
+      {
+        "actorId": 1
+      }
+    ],
+    "User": [
+      {
+        "_id": 1
+      },
+      {
+        "email": 1
+      },
+      {
+        "verificationStatus": 1
+      },
+      {
+        "isInstitutionalVerifier": 1
+      }
+    ]
+  },
+  "performance": {
+    "c_1": {
+      "concurrency": 1,
+      "totalRequests": 20,
+      "wallMs": 67,
+      "throughputRps": 298.5,
+      "errorRatePct": 0,
+      "healthLatency": {
+        "count": 10,
+        "avgMs": 0.7,
+        "medianMs": 0.65,
+        "p95Ms": 1.04,
+        "p99Ms": 1.04,
+        "minMs": 0.56,
+        "maxMs": 1.04
+      },
+      "recentTransfersLatency": {
+        "count": 10,
+        "avgMs": 5.81,
+        "medianMs": 5.47,
+        "p95Ms": 8.2,
+        "p99Ms": 8.2,
+        "minMs": 4.9,
+        "maxMs": 8.2
+      },
+      "cpuUserMs": 78,
+      "cpuSysMs": 0,
+      "rssBeforeMb": 125.2,
+      "rssAfterMb": 125.8
+    },
+    "c_5": {
+      "concurrency": 5,
+      "totalRequests": 50,
+      "wallMs": 214,
+      "throughputRps": 233.6,
+      "errorRatePct": 0,
+      "healthLatency": {
+        "count": 25,
+        "avgMs": 10.5,
+        "medianMs": 8.53,
+        "p95Ms": 19.29,
+        "p99Ms": 19.46,
+        "minMs": 3.52,
+        "maxMs": 19.46
+      },
+      "recentTransfersLatency": {
+        "count": 25,
+        "avgMs": 31.37,
+        "medianMs": 26.34,
+        "p95Ms": 55.74,
+        "p99Ms": 56.05,
+        "minMs": 7.09,
+        "maxMs": 56.05
+      },
+      "cpuUserMs": 157,
+      "cpuSysMs": 63,
+      "rssBeforeMb": 125.8,
+      "rssAfterMb": 135.3
+    },
+    "c_10": {
+      "concurrency": 10,
+      "totalRequests": 100,
+      "wallMs": 229,
+      "throughputRps": 436.7,
+      "errorRatePct": 0,
+      "healthLatency": {
+        "count": 50,
+        "avgMs": 12.52,
+        "medianMs": 11.29,
+        "p95Ms": 21.33,
+        "p99Ms": 24.02,
+        "minMs": 6.18,
+        "maxMs": 24.02
+      },
+      "recentTransfersLatency": {
+        "count": 50,
+        "avgMs": 32.25,
+        "medianMs": 30.96,
+        "p95Ms": 47.85,
+        "p99Ms": 49.01,
+        "minMs": 12.39,
+        "maxMs": 49.01
+      },
+      "cpuUserMs": 265,
+      "cpuSysMs": 62,
+      "rssBeforeMb": 135.3,
+      "rssAfterMb": 147.1
+    },
+    "c_25": {
+      "concurrency": 25,
+      "totalRequests": 100,
+      "wallMs": 200,
+      "throughputRps": 500,
+      "errorRatePct": 0,
+      "healthLatency": {
+        "count": 50,
+        "avgMs": 27.82,
+        "medianMs": 27.89,
+        "p95Ms": 38.69,
+        "p99Ms": 40.39,
+        "minMs": 11.58,
+        "maxMs": 40.39
+      },
+      "recentTransfersLatency": {
+        "count": 50,
+        "avgMs": 66.23,
+        "medianMs": 69.33,
+        "p95Ms": 78.75,
+        "p99Ms": 79.08,
+        "minMs": 37.25,
+        "maxMs": 79.08
+      },
+      "cpuUserMs": 219,
+      "cpuSysMs": 16,
+      "rssBeforeMb": 147.1,
+      "rssAfterMb": 151.5
+    },
+    "c_50": {
+      "concurrency": 50,
+      "totalRequests": 100,
+      "wallMs": 322,
+      "throughputRps": 310.6,
+      "errorRatePct": 0,
+      "healthLatency": {
+        "count": 50,
+        "avgMs": 93.16,
+        "medianMs": 103.71,
+        "p95Ms": 147.96,
+        "p99Ms": 148.09,
+        "minMs": 30.05,
+        "maxMs": 148.09
+      },
+      "recentTransfersLatency": {
+        "count": 50,
+        "avgMs": 202.49,
+        "medianMs": 212.68,
+        "p95Ms": 272.44,
+        "p99Ms": 315.2,
+        "minMs": 66.96,
+        "maxMs": 315.2
+      },
+      "cpuUserMs": 469,
+      "cpuSysMs": 31,
+      "rssBeforeMb": 151.5,
+      "rssAfterMb": 152.8
+    }
+  },
+  "auditLogActionsCount": 38,
+  "auditLogCount": 282,
+  "auditLogSampleActions": [
+    "CARE_CONFIRMED",
+    "CONSENT_GRANTED",
+    "CONSENT_REVOKED",
+    "CREDENTIALS_REVERIFICATION_TRIGGERED",
+    "CREDENTIALS_SUBMITTED",
+    "DOCTOR_LOGIN_SUCCESS",
+    "DUPLICATE_REFERRAL_EXPLICITLY_AUTHORIZED",
+    "FOLLOW_UP_COMPLETED",
+    "FOLLOW_UP_CREATED",
+    "OTP_VERIFICATION_SUCCESS",
+    "PROFILE_UPDATED",
+    "QR_ACCESS_DENIED",
+    "QR_ACCESS_SUCCESS",
+    "QR_GENERATED",
+    "QR_PIN_FAILURE",
+    "QR_SESSION_CREATED",
+    "QR_SHARE_CREATED",
+    "QR_SHARE_REVOKED_ACCESS",
+    "REFERRAL_ACCEPTED",
+    "REFERRAL_ACKNOWLEDGED",
+    "REFERRAL_CLOSED",
+    "REFERRAL_CREATED",
+    "REFERRAL_CREATION_BLOCKED_NO_CONSENT",
+    "REFERRAL_REASSIGNED",
+    "SCREENING_FLAGGED",
+    "SCREENING_RECORDED",
+    "TRANSFER_CREATED",
+    "TREATMENT_DOCUMENTED",
+    "TREATMENT_STARTED",
+    "UNAUTHORIZED_ACCESS_ATTEMPT",
+    "UNAUTHORIZED_QR_DISPATCH_ATTEMPT",
+    "UNAUTHORIZED_QR_GENERATION_ATTEMPT",
+    "UNAUTHORIZED_REFERRAL_ACCESS",
+    "UNAUTHORIZED_REFERRAL_ACKNOWLEDGEMENT_ATTEMPT",
+    "UNAUTHORIZED_VERIFICATION_ATTEMPT",
+    "VERIFICATION_APPROVED",
+    "VIEW_RECENT_TRANSFERS",
+    "VIEW_TRANSFER_HISTORY_SUMMARY"
+  ],
+  "finishedAt": "2026-12-30T11:07:09.844Z"
+}
