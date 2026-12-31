@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { storage } from '../utils/storage';
 
-const CLOUD_API_FALLBACK = 'https://mediform-backend.onrender.com/api';
+const CLOUD_API_FALLBACK = 'https://mediform-pg8u.onrender.com/api';
 
 const getPrimaryApiBaseUrl = () => {
   if (process.env.EXPO_PUBLIC_API_URL) {

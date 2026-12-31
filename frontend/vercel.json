@@ -5,7 +5,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://mediform-backend.onrender.com/api/:path*"
+      "destination": "https://mediform-pg8u.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",
