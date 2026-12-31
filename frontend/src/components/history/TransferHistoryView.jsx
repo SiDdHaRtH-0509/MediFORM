@@ -246,8 +246,8 @@ export function TransferHistoryView({ onSelectTransfer, onViewTimeline, onShowQR
                   />
                 </View>
 
-                <View style={{ flex: 1.1, minWidth: 110, paddingRight: 8 }}>
-                  <Text style={styles.cellText} numberOfLines={1}>
+                <View style={{ flex: 1.1, minWidth: 90, paddingRight: 12, overflow: 'hidden' }}>
+                  <Text style={styles.cellText} numberOfLines={1} ellipsizeMode="tail">
                     {item.referringDoctor || item.issuerUsername || '—'}
                   </Text>
                 </View>

@@ -3,10 +3,13 @@
   "version": "1.0.0",
   "description": "MediFORM Secure Digital Medical Transfer Backend",
   "main": "index.js",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
     "start": "node index.js",
     "dev": "node index.js",
-    "test": "jest --runInBand --detectOpenHandles --forceExit"
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --detectOpenHandles --forceExit"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -16,8 +19,8 @@
     "express-rate-limit": "^7.5.0",
     "jsonwebtoken": "^9.0.2",
     "lz-string": "^1.5.0",
-    "mongoose": "^8.12.0",
-    "nodemailer": "^10.0.9"
+    "mongoose": "^9.14.2",
+    "nodemailer": "^10.6.11"
   },
   "devDependencies": {
     "jest": "^29.7.0",

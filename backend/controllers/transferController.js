@@ -8,7 +8,10 @@ const consentService = require('../services/consentService');
 const cdsService = require('../services/cdsService');
 const cryptoService = require('../services/cryptoService');
 const { createNotification } = require('../services/notificationService');
+const { submitSms } = require('../services/smsProviderService');
 const { recordTransferUsage, recordSmsUsage } = require('./subscriptionController');
+const Consent = require('../models/Consent');
+const escapeRegex = require('../utils/escapeRegex');
 
 function computeCriticalityFromVitals(vit = {}, priority = 'Routine') {
   const news = cdsService.calculateNEWS2(vit || {});
@@ -47,7 +50,18 @@ function haversineDistanceKm(lat1, lng1, lat2, lng2) {
 
 async function authorizeDoctorOrQRSession(req, transfer) {
   if (req.user && req.user.role === 'doctor') {
-    return { authorized: true, actorName: req.user.name || req.user.username || 'Receiving Doctor', actorRole: 'doctor' };
+    const userIdStr = (req.user.userId || '').toString();
+    const userHosp = (req.user.hospitalName || (req.currentUser && req.currentUser.hospitalName) || '').toLowerCase().trim();
+    const isIssuer = transfer.issuerUserId && transfer.issuerUserId.toString() === userIdStr;
+    const isRecipient = (transfer.recipientUserIds || []).some(id => id.toString() === userIdStr);
+    const isAffiliatedHosp = Boolean(userHosp) && (
+      userHosp === (transfer.fh || '').toLowerCase().trim() ||
+      userHosp === (transfer.th || '').toLowerCase().trim()
+    );
+    if (isIssuer || isRecipient || isAffiliatedHosp) {
+      return { authorized: true, actorName: req.user.name || req.user.username || 'Receiving Doctor', actorRole: 'doctor' };
+    }
+    return { authorized: false };
   }
 
   const qrUuid = req.headers['x-qr-uuid'] || req.body?.qrUuid || req.query?.qrUuid;
@@ -61,23 +75,48 @@ async function authorizeDoctorOrQRSession(req, transfer) {
       session.transferId.toString() === transfer._id.toString() &&
       session.failedAttempts < session.maxAttempts
     ) {
+      // Check linked consent revocation before accepting QR PIN
+      if (transfer.pid) {
+        const pidRx = new RegExp(`^${escapeRegex(transfer.pid)}$`, 'i');
+        const hospRx = new RegExp(`^${escapeRegex(transfer.th || '')}$`, 'i');
+        const revokedConsent = await Consent.findOne({
+          patientId: pidRx,
+          status: 'REVOKED',
+          $or: [{ authorizedHospital: hospRx }, { authorizedHospital: null }]
+        }).sort({ revokedAt: -1, updatedAt: -1 });
+        const activeConsent = await Consent.findOne({
+          patientId: pidRx,
+          status: 'GRANTED',
+          expiresAt: { $gt: new Date() },
+          $or: [{ authorizedHospital: hospRx }, { authorizedHospital: null }]
+        }).sort({ createdAt: -1 });
+        if (revokedConsent && (!activeConsent || activeConsent.createdAt < (revokedConsent.revokedAt || revokedConsent.updatedAt))) {
+          session.isRevoked = true;
+          session.expiresAt = new Date(0);
+          await session.save();
+          return { authorized: false };
+        }
+      }
+
       const ok = await cryptoService.verifyPIN(String(qrPin).trim(), session.pinHash);
       if (ok) {
         return { authorized: true, actorName: 'Receiving Hospital / EMS Crew (QR Verified)', actorRole: 'qr_clinician' };
       }
+      // Track failed PIN attempt to prevent unlimited brute-force via EMS routes
+      session.failedAttempts += 1;
+      await session.save();
     }
   }
   return { authorized: false };
 }
 
-// Helper for patient ownership / IDOR check
+// Helper for patient ownership / IDOR check (exact match only — never substring!)
 function isAuthorizedForPatient(user, pid) {
   if (user.role === 'doctor') return true;
-  // Patient users can only access records matching their username or patient ID
   if (user.role === 'patient') {
-    const userPid = (user.username || '').toLowerCase();
-    const targetPid = (pid || '').toLowerCase();
-    return userPid === targetPid || targetPid.includes(userPid);
+    const userPid = (user.username || '').toLowerCase().trim();
+    const targetPid = (pid || '').toLowerCase().trim();
+    return Boolean(userPid) && userPid === targetPid;
   }
   return false;
 }
@@ -94,7 +133,7 @@ exports.createTransfer = async (req, res) => {
       emsDispatch = {}
     } = req.body;
 
-    if (!pid || !nam || !age || !bg || !fh || !th || !rt || !pd) {
+    if (!pid || !nam || age === undefined || age === null || age === '' || !bg || !fh || !th || !rt || !pd) {
       return res.status(400).json({
         success: false,
         error: { code: 'MISSING_FIELDS', message: 'Required identity, transfer, and clinical fields are missing.' }
@@ -699,10 +738,6 @@ function getRolling48HourCutoff(nowMs = Date.now()) {
   return new Date(nowMs - ROLLING_RECENT_WINDOW_MS);
 }
 
-function escapeRegex(value = '') {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 // Recent Transfers (Rolling Last 48 Hours) — authorized operational view only
 exports.getRecentTransfers = async (req, res) => {
   try {
@@ -1168,38 +1203,57 @@ exports.sendEmergencySms = async (req, res) => {
       transfer.emsDispatch.incidentMessages = [];
     }
 
+    const smsIdempotencyKey = `ems_sms_${transfer._id}_${target}_${crypto.createHash('sha256').update(`${resolvedPhone}|${smsBody}`).digest('hex').slice(0, 16)}`;
+    const smsResult = await submitSms({
+      recipientPhone: resolvedPhone,
+      messageBody: smsBody,
+      idempotencyKey: smsIdempotencyKey
+    });
+
     transfer.emsDispatch.incidentMessages.push({
       senderName: auth.actorName,
       senderRole: req.user ? (req.user.hospitalName || 'Doctor') : 'Receiving Clinician',
       channel: 'SMS',
       target: resolvedPhone || targetLabel,
-      text: `Emergency SMS to ${targetLabel}${resolvedPhone ? ` (${resolvedPhone})` : ''}: ${smsBody}`,
+      text: `Emergency SMS prepared (${smsResult.deliveryStatus}; not carrier-sent) for ${targetLabel}${resolvedPhone ? ` (${resolvedPhone})` : ''}: ${smsBody}`,
       timestamp: new Date()
     });
     await transfer.save();
 
-    if (req.user) {
+    // Only increment SMS billing/quota usage if a carrier provider actually accepted the submission
+    if (req.user && smsResult.accepted) {
       await recordSmsUsage(req.user);
     }
 
+    let inAppNotificationCreated = false;
     if (transfer.issuerUserId) {
-      await createNotification({
-        eventId: `ems_sms_${transfer._id}_${Date.now()}`,
+      const notif = await createNotification({
+        eventId: smsIdempotencyKey,
         recipientUserId: transfer.issuerUserId,
         recipientRole: 'doctor',
-        notificationType: 'EMERGENCY_SMS_SENT',
+        notificationType: 'EMERGENCY_SMS_PREPARED',
         category: 'EMERGENCY_TRANSFER',
-        title: `📲 Emergency SMS Sent (${targetLabel})`,
-        message: smsBody,
+        title: `Emergency SMS Prepared (${targetLabel})`,
+        message: `No server SMS provider delivered this message (${smsResult.deliveryStatus}). Use the device SMS app handoff for ${targetLabel}.`,
         isEssential: true
       });
+      inAppNotificationCreated = Boolean(notif);
     }
 
     await AuditLog.create({
-      action: 'EMERGENCY_SMS_DISPATCHED',
+      action: 'EMERGENCY_SMS_PREPARED',
       actorId: req.user ? req.user.userId : null,
       actorRole: auth.actorRole,
-      details: { transferId: transfer._id, target, hasPhone: Boolean(resolvedPhone) }
+      details: {
+        transferId: transfer._id,
+        target,
+        hasPhone: Boolean(resolvedPhone),
+        deliveryStatus: smsResult.deliveryStatus,
+        smsSubmittedToCarrier: smsResult.submittedToCarrier,
+        smsDelivered: smsResult.delivered,
+        inAppNotificationCreated,
+        reason: smsResult.reason
+      }
     });
 
     const smsUri = resolvedPhone
@@ -1212,7 +1266,12 @@ exports.sendEmergencySms = async (req, res) => {
       phone: resolvedPhone,
       smsBody,
       smsUri,
-      gatewayMode: process.env.TWILIO_ACCOUNT_SID ? 'CARRIER_GATEWAY' : 'NATIVE_SMS_BRIDGE_AND_IN_APP',
+      gatewayMode: smsResult.gatewayMode,
+      deliveryStatus: smsResult.deliveryStatus,
+      smsSubmittedToCarrier: false,
+      smsDelivered: false,
+      inAppNotificationCreated,
+      providerReason: smsResult.reason,
       incidentMessages: transfer.emsDispatch.incidentMessages
     });
   } catch (error) {

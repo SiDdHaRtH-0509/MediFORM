@@ -12,6 +12,7 @@ const consentService = require('../services/consentService');
 const cryptoService = require('../services/cryptoService');
 const notificationService = require('../services/notificationService');
 const userController = require('./userController');
+const escapeRegex = require('../utils/escapeRegex');
 
 function generateReferralId() {
   const year = new Date().getFullYear();
@@ -26,9 +27,9 @@ function generateRandomPin() {
 function isAuthorizedForPatient(user, pid) {
   if (user.role === 'doctor') return true;
   if (user.role === 'patient') {
-    const userPid = (user.username || '').toLowerCase();
-    const targetPid = (pid || '').toLowerCase();
-    return userPid === targetPid || targetPid.includes(userPid);
+    const userPid = (user.username || '').toLowerCase().trim();
+    const targetPid = (pid || '').toLowerCase().trim();
+    return Boolean(userPid) && userPid === targetPid;
   }
   return false;
 }
@@ -68,10 +69,12 @@ function isAuthorizedReceivingDoctor(user, referral) {
     return false;
   }
 
-  // Explicitly assigned receiving doctor
-  if (recDocIdStr && recDocIdStr === userIdStr) return true;
+  // Explicitly assigned receiving doctor — once assigned, removed/other doctors at the same hospital cannot act
+  if (recDocIdStr) {
+    return recDocIdStr === userIdStr;
+  }
 
-  // Unassigned referral or authorized receiving hospital delegate
+  // Unassigned referral: authorized receiving hospital delegate may act
   if (userHospital && recHosp && userHospital === recHosp && refDocIdStr !== userIdStr) {
     return true;
   }
@@ -765,50 +768,44 @@ exports.getReferrals = async (req, res) => {
     // IDOR protection: Patients can only retrieve their own referrals
     if (req.user.role === 'patient') {
       const patientPid = req.user.username;
-      query.patientId = new RegExp(`^${patientPid}$`, 'i');
+      query.patientId = new RegExp(`^${escapeRegex(patientPid)}$`, 'i');
     } else {
-      // Doctor View Modes (Section 5 Requirement)
+      // Doctor View Modes & Hospital Isolation
       const userId = req.user.userId;
       const userHospital = req.user.hospitalName || (req.currentUser && req.currentUser.hospitalName) || '';
+      const hospRx = userHospital ? new RegExp(`^${escapeRegex(userHospital)}$`, 'i') : null;
 
       if (view === 'my_assigned') {
-        // B. My Assigned Referrals
         query.receivingDoctorId = userId;
       } else if (view === 'incoming') {
-        // A. Incoming Referrals: Assigned to me OR incoming to my hospital
         const orConditions = [{ receivingDoctorId: userId }];
-        if (userHospital) {
-          orConditions.push({ receivingHospital: new RegExp(`^${userHospital}$`, 'i') });
-        }
+        if (hospRx) orConditions.push({ receivingHospital: hospRx });
         query.$or = orConditions;
       } else if (view === 'unassigned') {
-        // C. Unassigned Referrals
         query.receivingDoctorId = null;
-        if (hospital) {
-          query.receivingHospital = new RegExp(hospital.trim(), 'i');
-        } else if (userHospital) {
-          query.receivingHospital = new RegExp(`^${userHospital}$`, 'i');
+        if (hospRx) {
+          query.receivingHospital = hospRx;
+        } else {
+          query.referringDoctorId = userId;
         }
       } else if (view === 'urgent') {
-        // D. Urgent Referrals
         query.priority = { $in: ['Emergency', 'Urgent'] };
-        if (userHospital) {
-          query.$or = [
-            { referringHospital: new RegExp(`^${userHospital}$`, 'i') },
-            { receivingHospital: new RegExp(`^${userHospital}$`, 'i') },
-            { referringDoctorId: userId },
-            { receivingDoctorId: userId }
-          ];
-        }
-      } else if (hospital) {
         query.$or = [
-          { referringHospital: new RegExp(hospital.trim(), 'i') },
-          { receivingHospital: new RegExp(hospital.trim(), 'i') }
+          { referringDoctorId: userId },
+          { receivingDoctorId: userId },
+          ...(hospRx ? [{ referringHospital: hospRx }, { receivingHospital: hospRx }] : [])
+        ];
+      } else {
+        // Default: scope strictly to this doctor or their affiliated hospital
+        query.$or = [
+          { referringDoctorId: userId },
+          { receivingDoctorId: userId },
+          ...(hospRx ? [{ referringHospital: hospRx }, { receivingHospital: hospRx }] : [])
         ];
       }
 
       if (patientId) {
-        query.patientId = new RegExp(`^${patientId.trim()}$`, 'i');
+        query.patientId = new RegExp(`^${escapeRegex(patientId.trim())}$`, 'i');
       }
     }
 
@@ -958,6 +955,28 @@ exports.generateReferralQR = async (req, res) => {
       return res.status(404).json({
         success: false,
         error: { code: 'NOT_FOUND', message: 'Referral record not found.' }
+      });
+    }
+
+    // Authorization Check: only referring/receiving doctor or affiliated hospital may generate referral QR
+    const qrUserIdStr = (req.user.userId || '').toString();
+    const qrUserHosp = (req.user.hospitalName || (req.currentUser && req.currentUser.hospitalName) || '').toLowerCase().trim();
+    const isRefOwner = (referral.referringDoctorId && referral.referringDoctorId.toString() === qrUserIdStr) ||
+                       (referral.receivingDoctorId && referral.receivingDoctorId.toString() === qrUserIdStr) ||
+                       (Boolean(qrUserHosp) && (
+                         qrUserHosp === (referral.referringHospital || '').toLowerCase().trim() ||
+                         qrUserHosp === (referral.receivingHospital || '').toLowerCase().trim()
+                       ));
+    if (!isRefOwner) {
+      await AuditLog.create({
+        action: 'UNAUTHORIZED_QR_GENERATION_ATTEMPT',
+        actorId: req.user.userId,
+        actorRole: req.user.role,
+        details: { referralId: referral.referralId }
+      });
+      return res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN_ACCESS', message: 'You are not authorized to generate a QR code for this referral.' }
       });
     }
 
@@ -1876,6 +1895,21 @@ exports.cancelReferral = async (req, res) => {
       return res.status(404).json({
         success: false,
         error: { code: 'NOT_FOUND', message: 'Referral record not found.' }
+      });
+    }
+
+    const cancelUserIdStr = (req.user.userId || '').toString();
+    const cancelUserHosp = (req.user.hospitalName || (req.currentUser && req.currentUser.hospitalName) || '').toLowerCase().trim();
+    const isCancelAuthorized = (referral.referringDoctorId && referral.referringDoctorId.toString() === cancelUserIdStr) ||
+                               (referral.receivingDoctorId && referral.receivingDoctorId.toString() === cancelUserIdStr) ||
+                               (Boolean(cancelUserHosp) && (
+                                 cancelUserHosp === (referral.referringHospital || '').toLowerCase().trim() ||
+                                 cancelUserHosp === (referral.receivingHospital || '').toLowerCase().trim()
+                               ));
+    if (!isCancelAuthorized) {
+      return res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN_CANCELLATION', message: 'You are not authorized to cancel this referral.' }
       });
     }
 

@@ -1,0 +1,50 @@
+# Render Staging Blueprint (TEMPLATE — NOT DEPLOYED)
+# Requires explicit user approval before provisioning.
+# NOTE: `numInstances: 2` requires a paid Render Starter/Standard plan (approx. $7-$25/mo per instance).
+# Never reuse production MONGODB_URI, JWT_SECRET, OTP_SERVER_SECRET, ENCRYPTION_KEY, or SMTP credentials.
+services:
+  - type: web
+    name: mediform-backend-staging
+    env: node
+    region: singapore # Colocated with MongoDB Atlas AWS ap-southeast-1 (no Render regional surcharge)
+    plan: starter # Paid plan required for multi-instance; free tier sleeps & supports 1 instance only
+    numInstances: 2 # Instance A + Instance B sharing the same staging Atlas cluster
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /ready
+    envVars:
+      - key: NODE_ENV
+        value: staging
+      - key: PORT
+        value: 10000
+      - key: MONGODB_URI
+        sync: false # Dedicated MongoDB Atlas STAGING connection string (never production)
+      - key: JWT_SECRET
+        generateValue: true # Unique staging secret >= 32 chars
+      - key: OTP_SERVER_SECRET
+        generateValue: true # Unique staging HMAC secret >= 32 chars
+      - key: ENCRYPTION_KEY
+        generateValue: true # Unique staging AES-256 key (64 hex chars preferred)
+      - key: CORS_ORIGIN
+        sync: false # Exact staging Vercel origin(s), e.g. https://mediform-staging.vercel.app
+      - key: APP_PUBLIC_URL
+        sync: false # Exact staging Vercel origin
+      - key: SEED_DEMO_DATA
+        value: "false"
+      - key: ALLOW_DEV_OTP_LOG
+        value: "false"
+      - key: SHOW_DEV_OTP
+        value: "false"
+      - key: SMTP_HOST
+        sync: false # Dedicated staging SMTP host (e.g., Mailtrap / Brevo / SendGrid sandbox)
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: SMTP_USER
+        sync: false # Dedicated staging SMTP username
+      - key: SMTP_PASS
+        sync: false # Dedicated staging SMTP password / API key
+      - key: SMTP_FROM
+        sync: false # Dedicated staging sender address

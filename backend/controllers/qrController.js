@@ -12,6 +12,7 @@ const Consent = require('../models/Consent');
 const AuditLog = require('../models/AuditLog');
 const cryptoService = require('../services/cryptoService');
 const { createNotification } = require('../services/notificationService');
+const escapeRegex = require('../utils/escapeRegex');
 
 const { generateSecurePIN } = cryptoService;
 
@@ -430,20 +431,20 @@ exports.validateQR = async (req, res) => {
     const transferRec = await Transfer.findById(session.transferId);
     if (transferRec && transferRec.pid) {
       const revokedConsent = await Consent.findOne({
-        patientId: new RegExp(`^${transferRec.pid}$`, 'i'),
+        patientId: new RegExp(`^${escapeRegex(transferRec.pid)}$`, 'i'),
         status: 'REVOKED',
         $or: [
-          { authorizedHospital: new RegExp(`^${transferRec.th}$`, 'i') },
+          { authorizedHospital: new RegExp(`^${escapeRegex(transferRec.th)}$`, 'i') },
           { authorizedHospital: null }
         ]
       }).sort({ revokedAt: -1, updatedAt: -1 });
 
       const activeConsent = await Consent.findOne({
-        patientId: new RegExp(`^${transferRec.pid}$`, 'i'),
+        patientId: new RegExp(`^${escapeRegex(transferRec.pid)}$`, 'i'),
         status: 'GRANTED',
         expiresAt: { $gt: new Date() },
         $or: [
-          { authorizedHospital: new RegExp(`^${transferRec.th}$`, 'i') },
+          { authorizedHospital: new RegExp(`^${escapeRegex(transferRec.th)}$`, 'i') },
           { authorizedHospital: null }
         ]
       }).sort({ createdAt: -1 });
@@ -721,7 +722,39 @@ exports.dispatchQR = async (req, res) => {
       });
     }
 
-    const effectiveUrl = shareUrl || `${process.env.APP_PUBLIC_URL || 'https://mediform.health'}/handoff/${uuid}`;
+    // Authorization Check: only issuing doctor or authorized recipient may dispatch a QR handoff
+    const userIdStr = (req.user.userId || '').toString();
+    const usernameStr = (req.user.username || '').toString().toLowerCase();
+    const isIssuer = (transfer.issuerUserId && transfer.issuerUserId.toString() === userIdStr) ||
+                     (transfer.issuerUsername && transfer.issuerUsername.toLowerCase() === usernameStr);
+    const isRecipient = (transfer.recipientUserIds || []).some(id => id.toString() === userIdStr) ||
+                        (transfer.recipientUsernames || []).some(uname => uname.toLowerCase() === usernameStr);
+    if (!isIssuer && !isRecipient) {
+      await AuditLog.create({
+        action: 'UNAUTHORIZED_QR_DISPATCH_ATTEMPT',
+        actorId: req.user.userId,
+        actorRole: req.user.role,
+        details: { uuid, transferId: transfer._id }
+      });
+      return res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN_ACCESS', message: 'Only the issuing doctor or an authorized recipient may dispatch this handoff.' }
+      });
+    }
+
+    const defaultBase = (process.env.APP_PUBLIC_URL || 'https://mediform.health').replace(/\/+$/, '');
+    let effectiveUrl = `${defaultBase}/handoff/${uuid}`;
+    if (shareUrl) {
+      try {
+        const parsed = new URL(shareUrl);
+        const allowedBase = new URL(defaultBase);
+        if (parsed.origin === allowedBase.origin && parsed.pathname.includes(`/handoff/${uuid}`)) {
+          effectiveUrl = parsed.toString();
+        }
+      } catch (_) {
+        // Ignore invalid/untrusted shareUrl and stick to canonical URL
+      }
+    }
     const targetHospital = (recipientHospital || transfer.th || '').trim();
     const targetEmail = (recipientEmail || '').trim().toLowerCase();
 
@@ -731,13 +764,19 @@ exports.dispatchQR = async (req, res) => {
       recipientQuery.$or.push({ email: targetEmail }, { username: targetEmail });
     }
     if (targetHospital) {
-      recipientQuery.$or.push({ hospitalName: new RegExp(`^${targetHospital}$`, 'i') });
+      recipientQuery.$or.push({ hospitalName: new RegExp(`^${escapeRegex(targetHospital)}$`, 'i') });
     }
 
     let matchedDoctors = [];
     if (recipientQuery.$or.length > 0) {
       matchedDoctors = await User.find(recipientQuery).select('_id email name hospitalName');
     }
+
+    // Note: Raw 6-digit PIN is intentionally NOT embedded in the same notification/email as the share link
+    // so out-of-band 2-factor handoff separation is preserved.
+    const safePinNotice = ' (Obtain the 6-digit Access PIN directly from the referring clinician out-of-band.)';
+    void includePinNotice;
+    void pin;
 
     for (const doc of matchedDoctors) {
       if (doc._id.toString() === req.user.userId.toString()) continue;
@@ -755,7 +794,7 @@ exports.dispatchQR = async (req, res) => {
         notificationType: 'TRANSFER_DISPATCHED',
         category: 'EMERGENCY_TRANSFER',
         title: `🚑 Incoming ${transfer.priority} Handoff from ${transfer.fh}`,
-        message: `Handoff QR dispatched for ${transfer.fh} -> ${transfer.th}. Open link: ${effectiveUrl}${includePinNotice && pin ? ` | Access PIN: ${pin}` : ' (Contact referring doctor for 6-digit PIN)'}`,
+        message: `Handoff QR dispatched for ${transfer.fh} -> ${transfer.th}. Open link: ${effectiveUrl}${safePinNotice}`,
         isEssential: true
       });
     }
@@ -782,7 +821,7 @@ exports.dispatchQR = async (req, res) => {
           from: process.env.SMTP_FROM || `MediFORM Dispatch <${smtpUser}>`,
           to: targetEmail,
           subject: `[MediFORM ${transfer.priority.toUpperCase()}] Secure Patient Handoff: ${transfer.fh} -> ${transfer.th}`,
-          text: `You have received a MediFORM Secure Patient Handoff.\nRoute: ${transfer.fh} -> ${transfer.th}\nPriority: ${transfer.priority}\nOpen Secure Handoff Folio: ${effectiveUrl}\n${includePinNotice && pin ? `6-Digit Access PIN: ${pin}\n` : 'Obtain the 6-digit PIN from the referring physician via phone/SMS.'}`
+          text: `You have received a MediFORM Secure Patient Handoff.\nRoute: ${transfer.fh} -> ${transfer.th}\nPriority: ${transfer.priority}\nOpen Secure Handoff Folio: ${effectiveUrl}\nObtain the 6-digit PIN directly from the referring physician via phone/SMS (out-of-band).`
         });
         emailDispatched = true;
       } catch (mailErr) {

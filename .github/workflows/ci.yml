@@ -1,0 +1,47 @@
+name: MediFORM CI
+
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [main, staging]
+
+jobs:
+  backend:
+    name: Backend Tests & Prod Audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm audit --omit=dev
+      - run: npm test -- --testTimeout=15000
+
+  frontend:
+    name: Frontend Web Build & Secret Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build:web
+      - name: Scan dist bundle for leaked backend secret keys
+        run: |
+          if grep -rnE 'mongodb\+srv://|JWT_SECRET|OTP_SERVER_SECRET|ENCRYPTION_KEY|AES_SECRET_KEY|SMTP_PASS|TWILIO_AUTH_TOKEN|RENDER_API_KEY|VERCEL_TOKEN|CARRIER_GATEWAY' dist/; then
+            echo "ERROR: Forbidden secret key or legacy label found in frontend/dist!"
+            exit 1
+          fi

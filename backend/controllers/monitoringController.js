@@ -2,6 +2,7 @@ const MonitoringAlert = require('../models/MonitoringAlert');
 const Referral = require('../models/Referral');
 const AuditLog = require('../models/AuditLog');
 const { runMonitoringScan } = require('../services/referralMonitoringService');
+const escapeRegex = require('../utils/escapeRegex');
 
 /**
  * Helper to check doctor authorization for an alert
@@ -56,7 +57,7 @@ exports.getMonitoringAlerts = async (req, res) => {
     }
 
     if (search && search.trim()) {
-      const q = search.trim();
+      const q = escapeRegex(search.trim());
       query.$and = [
         {
           $or: [

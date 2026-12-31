@@ -291,7 +291,7 @@ exports.subscribeDoctorPlan = async (req, res) => {
           renewsAt
         }
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     await AuditLog.create({
@@ -353,7 +353,7 @@ exports.activateHospitalLicense = async (req, res) => {
           renewsAt
         }
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     await AuditLog.create({

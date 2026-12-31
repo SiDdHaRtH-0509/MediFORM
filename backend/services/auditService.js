@@ -79,7 +79,14 @@ const AUDIT_EVENT_SCHEMAS = {
   'VERIFICATION_REJECTED': ['doctorId', 'verificationId', 'reviewerId', 'rejectionReasonCode', 'outcome'],
   'VERIFICATION_RESUBMISSION_REQUESTED': ['doctorId', 'verificationId', 'reviewerId', 'resubmissionReasonCode', 'outcome'],
   'UNAUTHORIZED_VERIFICATION_ATTEMPT': ['doctorId', 'verificationId', 'denialCode', 'outcome'],
-  'DOCUMENT_ACCESSED': ['documentId', 'doctorId', 'accessorId', 'outcome']
+  'DOCUMENT_ACCESSED': ['documentId', 'doctorId', 'accessorId', 'outcome'],
+
+  // Account Lifecycle Events (Phase 10.1)
+  'ACCOUNT_DELETION_REQUESTED': ['accountId', 'role', 'activeDependencies', 'retainedRecords', 'outcome'],
+  'ACCOUNT_DEACTIVATED': ['accountId', 'role', 'reasonCode', 'retainedRecords', 'outcome'],
+  'ACCOUNT_DELETION_REJECTED': ['accountId', 'role', 'denialCode', 'activeDependencies', 'outcome'],
+  'ACCOUNT_SESSION_REVOKED': ['accountId', 'role', 'reasonCode', 'outcome'],
+  'ACCOUNT_DELETED': ['accountId', 'role', 'outcome']
 };
 
 // Generic fallback allowlist for unexpected or ad-hoc events
@@ -217,5 +224,6 @@ module.exports = {
   recordAuditLog,
   sanitizeDetails,
   buildAllowlistedDetails,
+  normalizeToSafeReasonCode,
   AUDIT_EVENT_SCHEMAS
 };

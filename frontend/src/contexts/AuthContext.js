@@ -1,5 +1,5 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
-import { api } from '../services/api';
+import { api, purgeLegacyOfflinePhiFromStorage } from '../services/api';
 import { storage } from '../utils/storage';
 
 const AuthContext = createContext();
@@ -49,8 +49,9 @@ export function AuthProvider({ children }) {
     return api.register({ username, password, role, hospitalName });
   };
 
-  // Phase 2: Verify OTP -> Sets authenticated token & user profile
+  // Phase 2: Verify OTP -> Clears any residual temporary PHI from previous account, then sets new session
   const verifyOtp = async (challengeId, otp) => {
+    purgeLegacyOfflinePhiFromStorage();
     const res = await api.verifyOtp(challengeId, otp);
     setToken(res.token);
     setUser(res.user);
@@ -73,6 +74,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    purgeLegacyOfflinePhiFromStorage();
     storage.removeItem('mediform_token');
     setToken(null);
     setUser(null);

@@ -2,37 +2,16 @@ import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePreferences } from '../../contexts/PreferencesContext';
-import { storage } from '../../utils/storage';
 import { COLORS, RADIUS } from '../../constants/theme';
 import { Button, Badge } from '../ui/Controls';
 import { FilePlus2, History, UserCheck, Settings, ArrowRight } from 'lucide-react-native';
-
-const DRAFT_STORAGE_KEY = 'mediform_transfer_draft_v2';
 
 export function DoctorHomeView({ onNavigate }) {
   const { user } = useAuth();
   const { borderColor, fontScale } = usePreferences();
 
-  const unfinishedDraftInfo = useMemo(() => {
-    try {
-      const raw = storage.getItem(DRAFT_STORAGE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      const hasMeaningfulInput = Boolean(
-        (parsed.nam && parsed.nam.trim()) ||
-        (parsed.pid && parsed.pid.trim()) ||
-        (parsed.th && parsed.th.trim()) ||
-        (parsed.pd && parsed.pd.trim()) ||
-        (Array.isArray(parsed.med) && parsed.med.length > 0)
-      );
-      if (!hasMeaningfulInput) return null;
-      return {
-        label: parsed.nam?.trim() ? `Unfinished draft: ${parsed.nam.trim()}` : 'Unfinished transfer draft saved',
-      };
-    } catch {
-      return null;
-    }
-  }, []);
+  // Temporary transfer drafts are never persisted in browser storage to prevent PHI exposure across sessions/users.
+  const unfinishedDraftInfo = null;
 
   const doctorName = user?.name || user?.username || 'Doctor';
   const greetingName = doctorName.startsWith('Dr') ? doctorName : `Dr. ${doctorName}`;

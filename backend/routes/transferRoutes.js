@@ -2,20 +2,24 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const router = express.Router();
 const transferController = require('../controllers/transferController');
-const { authenticateToken, requireRole } = require('../middleware/authMiddleware');
+const { authenticateToken, requireRole, verifyJwtWithRevocation } = require('../middleware/authMiddleware');
 const { transferLimiter } = require('../middleware/rateLimiter');
 const { validateTransferPayload } = require('../middleware/payloadValidator');
 
 const qrController = require('../controllers/qrController');
 
-// Optional JWT parser for EMS routes that also accept verified QR UUID+PIN access
-function optionalAuthenticateToken(req, res, next) {
+// Optional JWT parser for EMS routes that also accept verified QR UUID+PIN access.
+// Enforces DB tokenVersion revocation identically to authenticateToken.
+async function optionalAuthenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
   if (!token) return next();
   try {
-    const secret = process.env.JWT_SECRET || 'mediform_super_secret_jwt_key_2026';
-    req.user = jwt.verify(token, secret);
+    const result = await verifyJwtWithRevocation(token);
+    if (result.ok) {
+      req.user = result.decoded;
+      req.currentUser = result.user;
+    }
   } catch (e) {
     // Allow fallback to QR UUID+PIN check inside controller
   }

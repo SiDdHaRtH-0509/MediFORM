@@ -4,14 +4,15 @@ const Consent = require('../models/Consent');
 const User = require('../models/User');
 const cdsService = require('../services/cdsService');
 const consentService = require('../services/consentService');
+const escapeRegex = require('../utils/escapeRegex');
 
-// Helper for patient ownership / IDOR check
+// Helper for patient ownership / IDOR check (exact match only — never substring!)
 function isAuthorizedForPatient(user, pid) {
   if (user.role === 'doctor') return true;
   if (user.role === 'patient') {
-    const userPid = (user.username || '').toLowerCase();
-    const targetPid = (pid || '').toLowerCase();
-    return userPid === targetPid || targetPid.includes(userPid);
+    const userPid = (user.username || '').toLowerCase().trim();
+    const targetPid = (pid || '').toLowerCase().trim();
+    return Boolean(userPid) && userPid === targetPid;
   }
   return false;
 }
@@ -195,10 +196,10 @@ exports.getAllScreenings = async (req, res) => {
     const { flagged, pid, limit = 50 } = req.query;
     const query = {};
 
-    // IDOR protection: Patients can only retrieve their own screenings
+    // IDOR protection: Patients can only retrieve their own screenings; Doctors scoped to author or hospital
     if (req.user.role === 'patient') {
       const patientPid = req.user.username;
-      query.pid = new RegExp(`^${patientPid}$`, 'i');
+      query.pid = new RegExp(`^${escapeRegex(patientPid)}$`, 'i');
     } else if (pid) {
       if (req.user.role === 'doctor') {
         const consentCheck = await consentService.verifyAccessConsent({
@@ -221,7 +222,13 @@ exports.getAllScreenings = async (req, res) => {
           });
         }
       }
-      query.pid = new RegExp(`^${pid.trim()}$`, 'i');
+      query.pid = new RegExp(`^${escapeRegex(pid.trim())}$`, 'i');
+    } else if (req.user.role === 'doctor') {
+      const docHospital = (req.user.hospitalName || (req.currentUser && req.currentUser.hospitalName) || '').trim();
+      query.$or = [
+        { recordedByUserId: req.user.userId },
+        ...(docHospital ? [{ hospital: new RegExp(`^${escapeRegex(docHospital)}$`, 'i') }] : [])
+      ];
     }
 
     if (flagged === 'true') {
@@ -256,7 +263,13 @@ exports.getFlaggedScreenings = async (req, res) => {
     const query = { 'evaluation.isFlagged': true };
 
     if (req.user.role === 'patient') {
-      query.pid = new RegExp(`^${req.user.username}$`, 'i');
+      query.pid = new RegExp(`^${escapeRegex(req.user.username)}$`, 'i');
+    } else if (req.user.role === 'doctor') {
+      const docHospital = (req.user.hospitalName || (req.currentUser && req.currentUser.hospitalName) || '').trim();
+      query.$or = [
+        { recordedByUserId: req.user.userId },
+        ...(docHospital ? [{ hospital: new RegExp(`^${escapeRegex(docHospital)}$`, 'i') }] : [])
+      ];
     }
 
     const flaggedScreenings = await Screening.find(query)

@@ -47,7 +47,10 @@ const screeningSchema = new mongoose.Schema({
     bp: { type: String },
     rr: { type: Number },
     spo2: { type: Number },
+    spo2Scale: { type: Number, enum: [1, 2], default: 1 },
+    onOxygen: { type: Boolean, default: null },
     temp: { type: Number },
+    tempUnit: { type: String, enum: ['C', 'F'], default: 'C' },
     glucose: { type: Number },
     gcs: { type: Number },
     timestamp: { type: Date, default: Date.now },
@@ -77,7 +80,7 @@ const screeningSchema = new mongoose.Schema({
   // Automated Clinical Classification via existing MediFORM CDS
   evaluation: {
     isFlagged: { type: Boolean, default: false, index: true },
-    riskLevel: { type: String, enum: ['LOW', 'MEDIUM', 'HIGH'], default: 'LOW' },
+    riskLevel: { type: String, enum: ['INCOMPLETE', 'LOW', 'MEDIUM', 'HIGH'], default: 'INCOMPLETE' },
     news2Score: { type: Number, default: 0 },
     flagReasons: [{ type: String }],
     recommendedPriority: { type: String, enum: ['Routine', 'Urgent', 'Emergency'], default: 'Routine' },

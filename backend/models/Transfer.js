@@ -55,7 +55,10 @@ const vitalsSchema = new mongoose.Schema({
   bp: { type: String },
   rr: { type: Number },
   spo2: { type: Number },
+  spo2Scale: { type: Number, enum: [1, 2], default: 1 },
+  onOxygen: { type: Boolean, default: null },
   temp: { type: Number },
+  tempUnit: { type: String, enum: ['C', 'F'], default: 'C' },
   glucose: { type: Number },
   gcs: { type: Number },
   timestamp: { type: Date, default: Date.now },
@@ -222,5 +225,7 @@ transferSchema.index({ issuerUserId: 1, isCurrent: 1 });
 transferSchema.index({ issuerUserId: 1, submittedAt: -1 });
 transferSchema.index({ recipientUserIds: 1, submittedAt: -1 });
 transferSchema.index({ submittedAt: -1 });
+transferSchema.index({ fh: 1, submittedAt: -1 });
+transferSchema.index({ th: 1, submittedAt: -1 });
 
 module.exports = mongoose.model('Transfer', transferSchema);

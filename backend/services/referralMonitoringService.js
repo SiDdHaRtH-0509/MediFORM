@@ -2,6 +2,7 @@ const Referral = require('../models/Referral');
 const FollowUp = require('../models/FollowUp');
 const MonitoringAlert = require('../models/MonitoringAlert');
 const notificationService = require('./notificationService');
+const { acquireLease, releaseLease, assertLeaseHeld, createLeaseRenewer } = require('./schedulerLeaseService');
 
 /**
  * Centralized, priority-sensitive monitoring thresholds (hours).
@@ -331,7 +332,7 @@ let isScanRunning = false;
  * Synchronizes findings with MonitoringAlert collection and dispatches high-priority notifications.
  * Prevents overlapping cycles and preserves dismissed alert status.
  */
-async function runMonitoringScan(customNow = null) {
+async function runMonitoringScan(customNow = null, { shouldAbort = null, assertOwnership = null } = {}) {
   if (isScanRunning) {
     return {
       scannedCount: 0,
@@ -353,7 +354,8 @@ async function runMonitoringScan(customNow = null) {
     activeAlertsCount: 0,
     resolvedAlertsCount: 0,
     notificationsDispatched: 0,
-    errorsCount: 0
+    errorsCount: 0,
+    abortedForLeaseLoss: false
   };
 
   try {
@@ -369,6 +371,10 @@ async function runMonitoringScan(customNow = null) {
     const currentFindingsByKey = new Map();
 
     for (const referral of activeReferrals) {
+      if (typeof shouldAbort === 'function' && shouldAbort()) {
+        stats.abortedForLeaseLoss = true;
+        return stats;
+      }
       try {
         // Fetch follow-ups associated with this referral
         const followUps = await FollowUp.find({
@@ -404,6 +410,17 @@ async function runMonitoringScan(customNow = null) {
 
     // 3. Process current findings
     for (const [key, { referral, finding }] of currentFindingsByKey.entries()) {
+      if (typeof shouldAbort === 'function' && shouldAbort()) {
+        stats.abortedForLeaseLoss = true;
+        return stats;
+      }
+      if (typeof assertOwnership === 'function') {
+        const check = await assertOwnership();
+        if (!check || !check.held) {
+          stats.abortedForLeaseLoss = true;
+          return stats;
+        }
+      }
       stillPresentKeys.add(key);
 
       const existingAlert = existingOpenAlerts.find(
@@ -470,6 +487,17 @@ async function runMonitoringScan(customNow = null) {
 
     // 4. Auto-resolve alerts whose underlying condition has cleared
     for (const openAlert of existingOpenAlerts) {
+      if (typeof shouldAbort === 'function' && shouldAbort()) {
+        stats.abortedForLeaseLoss = true;
+        return stats;
+      }
+      if (typeof assertOwnership === 'function') {
+        const check = await assertOwnership();
+        if (!check || !check.held) {
+          stats.abortedForLeaseLoss = true;
+          return stats;
+        }
+      }
       const key = `${openAlert.referralId}_${openAlert.riskCategory}`;
       if (!stillPresentKeys.has(key)) {
         // The condition no longer exists in database
@@ -491,17 +519,132 @@ async function runMonitoringScan(customNow = null) {
 }
 
 let monitoringTimer = null;
+let activeMonitoringLease = null;
+const monitoringState = {
+  startedAt: null,
+  intervalMs: MONITORING_CONFIG.CHECK_INTERVAL_MS,
+  lastSuccessAt: null,
+  lastErrorAt: null,
+  lastErrorMessage: null,
+  skippedOverlapCount: 0,
+  leaseLostCount: 0,
+  totalRuns: 0,
+  totalErrors: 0
+};
+
+function getMonitoringSchedulerHealth(nowMs = Date.now()) {
+  const interval = monitoringState.intervalMs || MONITORING_CONFIG.CHECK_INTERVAL_MS;
+  const staleThresholdMs = interval * 3;
+  let status = 'STOPPED';
+  if (monitoringTimer) {
+    const lastBeat = monitoringState.lastSuccessAt
+      ? new Date(monitoringState.lastSuccessAt).getTime()
+      : (monitoringState.startedAt ? new Date(monitoringState.startedAt).getTime() : 0);
+    if (monitoringState.lastErrorAt && (!monitoringState.lastSuccessAt || new Date(monitoringState.lastErrorAt) > new Date(monitoringState.lastSuccessAt))) {
+      status = 'ERROR';
+    } else if (lastBeat > 0 && nowMs - lastBeat > staleThresholdMs) {
+      status = 'STALE';
+    } else {
+      status = 'HEALTHY';
+    }
+  }
+  return {
+    status,
+    running: Boolean(isScanRunning),
+    intervalMs: interval,
+    startedAt: monitoringState.startedAt,
+    lastSuccessAt: monitoringState.lastSuccessAt,
+    lastErrorAt: monitoringState.lastErrorAt,
+    lastErrorMessage: monitoringState.lastErrorMessage,
+    skippedOverlapCount: monitoringState.skippedOverlapCount,
+    leaseLostCount: monitoringState.leaseLostCount,
+    totalRuns: monitoringState.totalRuns,
+    totalErrors: monitoringState.totalErrors,
+    multiInstanceSafe: true,
+    lockStrategy: 'mongo_atomic_lease'
+  };
+}
 
 /**
- * Starts background monitoring scheduler.
+ * Starts background monitoring scheduler with overlap guard, heartbeat state,
+ * and MongoDB-backed atomic distributed lease coordination.
  */
 function startMonitoringScheduler(intervalMs = MONITORING_CONFIG.CHECK_INTERVAL_MS) {
   if (monitoringTimer) return;
+  monitoringState.startedAt = new Date().toISOString();
+  monitoringState.intervalMs = intervalMs;
   monitoringTimer = setInterval(async () => {
+    let leaseHeld = false;
+    let leaseToken = null;
+    let leaseOwner = null;
+    let renewer = null;
+    const leaseTtlMs = Math.max(30000, Math.min(intervalMs - 1000, 60000));
+    const cooldownMs = Math.max(0, Math.floor(intervalMs * 0.85));
+    monitoringState.totalRuns++;
     try {
-      await runMonitoringScan();
+      const lease = await acquireLease('monitoring_scheduler', { ttlMs: leaseTtlMs });
+      if (!lease.acquired) {
+        monitoringState.skippedOverlapCount++;
+        return;
+      }
+      leaseHeld = true;
+      leaseToken = lease.fencingToken;
+      leaseOwner = lease.ownerId;
+      activeMonitoringLease = { ownerId: leaseOwner, fencingToken: leaseToken };
+      renewer = createLeaseRenewer('monitoring_scheduler', {
+        ownerId: leaseOwner,
+        fencingToken: leaseToken,
+        ttlMs: leaseTtlMs,
+        onLeaseLost: (reason) => {
+          monitoringState.leaseLostCount++;
+          console.warn(`Monitoring scheduler lease lost (${reason}); halting remaining scan work.`);
+        }
+      });
+      const stats = await runMonitoringScan(null, {
+        shouldAbort: () => renewer.isLost(),
+        assertOwnership: () => assertLeaseHeld('monitoring_scheduler', { ownerId: leaseOwner, fencingToken: leaseToken })
+      });
+      if (renewer.isLost() || stats?.abortedForLeaseLoss) {
+        leaseHeld = false;
+        activeMonitoringLease = null;
+        return;
+      }
+      if (stats?.skippedOverlapping) {
+        monitoringState.skippedOverlapCount++;
+      } else {
+        monitoringState.lastSuccessAt = new Date().toISOString();
+        if (stats?.errorsCount > 0) {
+          monitoringState.totalErrors += stats.errorsCount;
+          monitoringState.lastErrorAt = monitoringState.lastSuccessAt;
+          monitoringState.lastErrorMessage = `${stats.errorsCount} referral evaluation error(s) during scan.`;
+        }
+      }
+      renewer.stop();
+      await releaseLease('monitoring_scheduler', {
+        ownerId: leaseOwner,
+        fencingToken: leaseToken,
+        status: stats?.errorsCount > 0 ? 'ERROR' : 'SUCCESS',
+        cooldownMs
+      });
+      leaseHeld = false;
+      activeMonitoringLease = null;
     } catch (err) {
+      monitoringState.totalErrors++;
+      monitoringState.lastErrorAt = new Date().toISOString();
+      monitoringState.lastErrorMessage = err.message;
+      if (renewer) renewer.stop();
+      if (leaseHeld && (!renewer || !renewer.isLost())) {
+        await releaseLease('monitoring_scheduler', {
+          ownerId: leaseOwner,
+          fencingToken: leaseToken,
+          status: 'ERROR',
+          cooldownMs
+        }).catch(() => {});
+      }
+      activeMonitoringLease = null;
       console.error('Background monitoring tick error:', err.message);
+    } finally {
+      if (renewer) renewer.stop();
     }
   }, intervalMs);
 
@@ -511,12 +654,22 @@ function startMonitoringScheduler(intervalMs = MONITORING_CONFIG.CHECK_INTERVAL_
 }
 
 /**
- * Stops background monitoring scheduler.
+ * Stops background monitoring scheduler and safely releases any actively held lease.
  */
 function stopMonitoringScheduler() {
   if (monitoringTimer) {
     clearInterval(monitoringTimer);
     monitoringTimer = null;
+  }
+  if (activeMonitoringLease) {
+    const held = activeMonitoringLease;
+    activeMonitoringLease = null;
+    releaseLease('monitoring_scheduler', {
+      ownerId: held.ownerId,
+      fencingToken: held.fencingToken,
+      status: 'IDLE',
+      cooldownMs: 0
+    }).catch(() => {});
   }
 }
 
@@ -524,6 +677,7 @@ module.exports = {
   MONITORING_CONFIG,
   evaluateReferralConditions,
   runMonitoringScan,
+  getMonitoringSchedulerHealth,
   startMonitoringScheduler,
   stopMonitoringScheduler
 };

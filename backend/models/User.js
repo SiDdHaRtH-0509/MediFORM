@@ -122,25 +122,41 @@ const userSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  accountStatus: {
+    type: String,
+    enum: ['ACTIVE', 'DEACTIVATED', 'DELETION_REQUESTED'],
+    default: 'ACTIVE',
+    index: true
+  },
+  deactivatedAt: {
+    type: Date,
+    default: null
+  },
+  deletionRequestedAt: {
+    type: Date,
+    default: null
+  },
+  deletionReasonCode: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   createdAt: {
     type: Date,
     default: Date.now
   }
 });
 
-userSchema.pre('save', async function(next) {
+userSchema.pre('save', async function() {
   if (!this.username && this.email) {
     this.username = this.email;
   }
-  if (!this.isModified('password')) return next();
-  try {
-    const salt = await bcrypt.genSalt(10);
-    this.password = await bcrypt.hash(this.password, salt);
-    next();
-  } catch (err) {
-    next(err);
-  }
+  if (!this.isModified('password')) return;
+  const salt = await bcrypt.genSalt(10);
+  this.password = await bcrypt.hash(this.password, salt);
 });
+
+userSchema.index({ hospitalName: 1, role: 1, verificationStatus: 1 });
 
 userSchema.methods.comparePassword = async function(candidatePassword) {
   return bcrypt.compare(candidatePassword, this.password);

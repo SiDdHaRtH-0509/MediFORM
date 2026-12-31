@@ -926,12 +926,16 @@ function handleOfflineMockFallback(endpoint, options = {}) {
       phone,
       smsBody,
       smsUri: `sms:${encodeURIComponent(phone)}?body=${encodeURIComponent(smsBody)}`,
+      gatewayMode: 'SMS_NOT_CONFIGURED',
+      deliveryStatus: 'SMS_NOT_CONFIGURED',
+      smsSubmittedToCarrier: false,
+      smsDelivered: false,
       incidentMessages: [{
         senderName: 'Doctor',
         senderRole: 'Receiving Clinician',
         channel: 'SMS',
         target: phone,
-        text: `Emergency SMS: ${smsBody}`,
+        text: `Emergency SMS prepared (SMS_NOT_CONFIGURED; not carrier-sent): ${smsBody}`,
         timestamp: new Date().toISOString()
       }]
     };
@@ -974,6 +978,81 @@ function handleOfflineMockFallback(endpoint, options = {}) {
   return { success: true, message: 'Offline mode active.' };
 }
 
+// Explicit opt-in only for local non-production demo mode.
+// Production builds ALWAYS fail closed on backend/network outages — never fake success or write PHI to localStorage.
+export function isOfflineDemoModeEnabled() {
+  return (
+    process.env.NODE_ENV !== 'production' &&
+    process.env.EXPO_PUBLIC_ALLOW_OFFLINE_DEMO === 'true'
+  );
+}
+
+const LEGACY_MOCK_PHI_KEYS = [
+  'mediform_transfers',
+  'mediform_screenings',
+  'mediform_referrals',
+  'mediform_notifications',
+  'mediform_followups',
+  'mediform_monitoring_alerts',
+  'mediform_doctor_profile',
+  'mediform_verifications',
+  'mediform_mock_user',
+  'mediform_mock_sub',
+  'mediform_transfer_draft',
+  'mediform_transfer_draft_v2'
+];
+
+export function purgeLegacyOfflinePhiFromStorage() {
+  try {
+    LEGACY_MOCK_PHI_KEYS.forEach((k) => storage.removeItem(k));
+    if (typeof window !== 'undefined') {
+      [window.localStorage, window.sessionStorage].forEach((store) => {
+        if (!store) return;
+        LEGACY_MOCK_PHI_KEYS.forEach((k) => {
+          try { store.removeItem(k); } catch (_) {}
+        });
+        const toDelete = [];
+        for (let i = 0; i < store.length; i++) {
+          const key = store.key(i);
+          if (key && (key.startsWith('mock_qr_') || key.startsWith('mock_pending_') || key.startsWith('mediform_transfer_draft'))) {
+            toDelete.push(key);
+          }
+        }
+        toDelete.forEach((k) => {
+          try { store.removeItem(k); } catch (_) {}
+        });
+      });
+    }
+  } catch (_) {
+    // Ignore storage access errors in restricted webviews
+  }
+}
+
+// Run cleanup on module load when offline demo mode is disabled
+if (!isOfflineDemoModeEnabled()) {
+  purgeLegacyOfflinePhiFromStorage();
+}
+
+// Track explicit operation state & connectivity listeners (IDLE | PENDING | SUCCEEDED | FAILED)
+let currentConnectivity = { online: true, lastError: null, lastUpdatedAt: null };
+const connectivityListeners = new Set();
+
+function notifyConnectivity(online, lastError = null) {
+  currentConnectivity = { online, lastError, lastUpdatedAt: new Date().toISOString() };
+  connectivityListeners.forEach((fn) => {
+    try { fn(currentConnectivity); } catch (_) {}
+  });
+}
+
+export function getConnectivityState() {
+  return { ...currentConnectivity };
+}
+
+export function subscribeConnectivity(listener) {
+  connectivityListeners.add(listener);
+  return () => connectivityListeners.delete(listener);
+}
+
 async function request(endpoint, options = {}) {
   const token = storage.getItem('mediform_token');
   const headers = {
@@ -982,10 +1061,15 @@ async function request(endpoint, options = {}) {
     ...options.headers,
   };
 
+  if (options.onStateChange) options.onStateChange('PENDING');
+
+  const fetchOpts = { ...options };
+  delete fetchOpts.onStateChange;
+
   // 1. Try Primary API
   try {
     const response = await fetch(`${PRIMARY_API_BASE_URL}${endpoint}`, {
-      ...options,
+      ...fetchOpts,
       headers,
     });
 
@@ -998,22 +1082,33 @@ async function request(endpoint, options = {}) {
       errorObj.code = data?.error?.code;
       errorObj.field = data?.error?.field;
       errorObj.attemptsRemaining = data?.error?.attemptsRemaining;
+      errorObj.operationState = 'FAILED';
+      errorObj.retryable = response.status >= 500;
+      notifyConnectivity(true, null);
+      if (options.onStateChange) options.onStateChange('FAILED', errorObj);
       throw errorObj;
     }
 
+    notifyConnectivity(true, null);
+    if (options.onStateChange) options.onStateChange('SUCCEEDED');
     return data;
   } catch (error) {
-    // If backend returns an explicit HTTP error (e.g. 400 Bad Request, 401 Incorrect PIN, 409 User Exists), throw it
+    // Explicit HTTP error from backend (400/401/403/404/409/500): rethrow directly
     if (error.status) {
       throw error;
     }
 
-    // 2. If Primary failed due to Network error, try Cloud API Fallback
-    if (PRIMARY_API_BASE_URL !== CLOUD_API_FALLBACK) {
+    // 2. If Primary failed due to Network error, try Cloud API Fallback ONLY outside staging
+    //    and only when no explicit EXPO_PUBLIC_API_URL was configured (prevents staging -> prod leakage).
+    const allowProdFallback =
+      process.env.EXPO_PUBLIC_APP_ENV !== 'staging' &&
+      !process.env.EXPO_PUBLIC_API_URL &&
+      PRIMARY_API_BASE_URL !== CLOUD_API_FALLBACK;
+    if (allowProdFallback) {
       try {
         console.warn(`Primary API (${PRIMARY_API_BASE_URL}) unreachable. Trying Cloud API (${CLOUD_API_FALLBACK})...`);
         const fallbackResponse = await fetch(`${CLOUD_API_FALLBACK}${endpoint}`, {
-          ...options,
+          ...fetchOpts,
           headers,
         });
 
@@ -1026,18 +1121,40 @@ async function request(endpoint, options = {}) {
           errorObj.code = fallbackData?.error?.code;
           errorObj.field = fallbackData?.error?.field;
           errorObj.attemptsRemaining = fallbackData?.error?.attemptsRemaining;
+          errorObj.operationState = 'FAILED';
+          errorObj.retryable = fallbackResponse.status >= 500;
+          notifyConnectivity(true, null);
+          if (options.onStateChange) options.onStateChange('FAILED', errorObj);
           throw errorObj;
         }
 
+        notifyConnectivity(true, null);
+        if (options.onStateChange) options.onStateChange('SUCCEEDED');
         return fallbackData;
       } catch (fallbackErr) {
         if (fallbackErr.status) throw fallbackErr;
       }
     }
 
-    // 3. If both primary & cloud APIs are offline/unreachable, activate offline mock handler seamlessly
-    console.warn(`[MediFORM Offline Resilient Mode] Both primary and cloud backends unreachable. Handling ${endpoint} locally.`);
-    return handleOfflineMockFallback(endpoint, options);
+    // 3. Offline demo mock is ONLY allowed when explicitly opted-in outside production
+    if (isOfflineDemoModeEnabled()) {
+      console.warn(`[MediFORM Explicit Dev Demo Mode] Backends unreachable. Handling ${endpoint} locally.`);
+      const demoRes = handleOfflineMockFallback(endpoint, options);
+      if (options.onStateChange) options.onStateChange('SUCCEEDED');
+      return demoRes;
+    }
+
+    // 4. Production & default safe behavior: FAIL CLOSED with explicit connectivity error
+    const networkErr = new Error(
+      'Unable to reach MediFORM server. This operation was NOT saved. Check your network connection and retry.'
+    );
+    networkErr.code = 'NETWORK_UNAVAILABLE';
+    networkErr.operationState = 'FAILED';
+    networkErr.retryable = true;
+    networkErr.isNetworkError = true;
+    notifyConnectivity(false, networkErr.message);
+    if (options.onStateChange) options.onStateChange('FAILED', networkErr);
+    throw networkErr;
   }
 }
 

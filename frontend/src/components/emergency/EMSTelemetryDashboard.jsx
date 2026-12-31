@@ -149,7 +149,10 @@ export function EMSTelemetryDashboard({ transfer, qrAuth = null }) {
       );
       setShowSmsComposer(false);
       if (res?.incidentMessages) setChatMessages(res.incidentMessages);
-      setStatusFeedback(`Emergency SMS logged for ${res.target}${res.phone ? ` (${res.phone})` : ''}. Opening SMS app...`);
+      const deliveryNote = res?.smsDelivered
+        ? 'Carrier delivery confirmed.'
+        : `Not carrier-sent (${res?.deliveryStatus || 'SMS_NOT_CONFIGURED'}).`;
+      setStatusFeedback(`Emergency SMS prepared for ${res.target}${res.phone ? ` (${res.phone})` : ''}. ${deliveryNote} Opening device SMS app...`);
       if (res?.smsUri) {
         await openExternalUrl(res.smsUri);
       }

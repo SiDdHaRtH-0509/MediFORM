@@ -77,7 +77,8 @@ const notificationSchema = new mongoose.Schema({
       'REVERIFICATION_REQUIRED',
       'TRANSFER_DISPATCHED',
       'EMS_CRITICAL_ALERT',
-      'EMERGENCY_SMS_SENT'
+      'EMERGENCY_SMS_SENT',
+      'EMERGENCY_SMS_PREPARED'
     ]
   },
   category: {

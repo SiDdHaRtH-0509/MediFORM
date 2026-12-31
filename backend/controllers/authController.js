@@ -4,7 +4,14 @@ const AuditLog = require('../models/AuditLog');
 const otpService = require('../services/otpService');
 const { FIELD_LIMITS } = require('../config/constants');
 
-const getJwtSecret = () => process.env.JWT_SECRET || 'mediform_super_secret_jwt_key_2026';
+const getJwtSecret = () => {
+  const secret = (process.env.JWT_SECRET || '').trim();
+  const isStrict = process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging';
+  if (isStrict && (!secret || secret === 'mediform_super_secret_jwt_key_2026' || secret.length < 32)) {
+    throw new Error('JWT_SECRET is missing or invalid for production/staging environment.');
+  }
+  return secret || 'mediform_super_secret_jwt_key_2026';
+};
 
 // Helper to sign JWT with user's current tokenVersion
 const generateAuthToken = (user) => {
@@ -29,12 +36,12 @@ exports.register = async (req, res) => {
     const { email, username, name, password, role = 'doctor', hospitalName } = req.body;
     const targetEmail = (email || username || '').trim().toLowerCase();
 
-    if (role === 'patient') {
+    if (role !== 'doctor') {
       return res.status(400).json({
         success: false,
         error: {
           code: 'INVALID_ROLE',
-          message: 'MediFORM V2 is a clinician-operated platform. Patient accounts are not created through the application.'
+          message: 'MediFORM V2 is a clinician-operated platform. Only doctor accounts may be registered through this endpoint.'
         }
       });
     }
@@ -137,6 +144,19 @@ exports.login = async (req, res) => {
       return res.status(401).json({
         success: false,
         error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' }
+      });
+    }
+
+    if (user.accountStatus === 'DEACTIVATED') {
+      await AuditLog.create({
+        action: 'DOCTOR_LOGIN_FAILURE',
+        actorId: user._id,
+        actorRole: user.role,
+        details: { email: targetEmail, reason: 'Account deactivated' }
+      });
+      return res.status(403).json({
+        success: false,
+        error: { code: 'ACCOUNT_DEACTIVATED', message: 'This account has been deactivated. Contact your institution administrator for assistance.' }
       });
     }
 
@@ -353,15 +373,20 @@ exports.forgotPassword = async (req, res) => {
       });
     }
 
-    // Defensive Security Rule: Always return uniform response regardless of account existence
-    return res.status(200).json({
+    // Defensive Security Rule: Always return a 100% uniform response in production/non-test environments
+    // so account existence cannot be enumerated via challengeId presence.
+    const isTestEnv = process.env.NODE_ENV === 'test';
+    const responseBody = {
       success: true,
-      message: 'If an account associated with that email exists, a password reset OTP code has been sent.',
-      challengeId: challengeData ? challengeData.challengeId : undefined,
-      expiresAt: challengeData ? challengeData.expiresAt : undefined,
-      resendAvailableAt: challengeData ? challengeData.resendAvailableAt : undefined,
-      devOtp: challengeData ? challengeData.devOtp : undefined
-    });
+      message: 'If an account associated with that email exists, a password reset OTP code has been sent.'
+    };
+    if (isTestEnv && challengeData) {
+      responseBody.challengeId = challengeData.challengeId;
+      responseBody.expiresAt = challengeData.expiresAt;
+      responseBody.resendAvailableAt = challengeData.resendAvailableAt;
+      responseBody.devOtp = challengeData.devOtp;
+    }
+    return res.status(200).json(responseBody);
   } catch (error) {
     return res.status(500).json({
       success: false,

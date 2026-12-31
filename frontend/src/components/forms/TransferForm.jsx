@@ -193,11 +193,31 @@ export function TransferForm({ onTransferCreated, initialData }) {
     return getInitialFormData();
   });
 
-  // Check if an older draft exists so the doctor can explicitly choose Restore or Discard
+// Patient transfer form drafts remain strictly in React memory for the active screen session.
+// Never persist unencrypted PHI in localStorage or sessionStorage across refreshes, tabs, or users.
+function readEphemeralDraft() {
+  return null;
+}
+
+function writeEphemeralDraft() {
+  // Intentionally no-op: no browser persistence of sensitive clinical data.
+}
+
+function clearEphemeralDraft() {
+  try {
+    if (typeof window !== 'undefined') {
+      if (window.sessionStorage) window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      if (window.localStorage) window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+    }
+  } catch (_) {}
+  storage.removeItem(DRAFT_STORAGE_KEY);
+}
+
+  // Check if an older ephemeral draft exists (sessionStorage only — never persisted across sessions in localStorage)
   const [availableDraft, setAvailableDraft] = useState(() => {
     if (initialData) return null;
     try {
-      const saved = storage.getItem(DRAFT_STORAGE_KEY);
+      const saved = readEphemeralDraft();
       if (!saved) return null;
       const parsed = JSON.parse(saved);
       return hasMeaningfulDraftData(parsed) ? parsed : null;
@@ -219,13 +239,16 @@ export function TransferForm({ onTransferCreated, initialData }) {
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState(null);
 
-  // Only persist draft to storage after the doctor actually enters or modifies something
+  // Purge any legacy persisted draft on mount; keep active draft strictly in memory.
+  useEffect(() => {
+    clearEphemeralDraft();
+  }, []);
+
   useEffect(() => {
     if (!isDirtyRef.current) return;
     if (!hasMeaningfulDraftData(formData)) return;
     const timer = setTimeout(() => {
-      storage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(formData));
-      setDraftSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      setDraftSavedAt('In-memory only');
     }, 450);
     return () => clearTimeout(timer);
   }, [formData]);
@@ -315,7 +338,9 @@ export function TransferForm({ onTransferCreated, initialData }) {
     const errors = [];
     if (!formData.nam || !formData.nam.trim()) errors.push({ id: 'nam', sectionKey: 'sec_1', message: 'Patient Information — Patient full name is required.' });
     if (!formData.pid || !formData.pid.trim()) errors.push({ id: 'pid', sectionKey: 'sec_1', message: 'Patient Information — Patient ID / UHID is required.' });
-    if (!formData.age || Number(formData.age) <= 0) errors.push({ id: 'age', sectionKey: 'sec_1', message: 'Patient Information — Valid age is required.' });
+    if (formData.age === '' || formData.age === null || formData.age === undefined || isNaN(Number(formData.age)) || Number(formData.age) < 0 || Number(formData.age) > 130) {
+      errors.push({ id: 'age', sectionKey: 'sec_1', message: 'Patient Information — Valid age (0–130) is required.' });
+    }
     if (!formData.bg || !formData.bg.trim()) errors.push({ id: 'bg', sectionKey: 'sec_1', message: 'Patient Information — Blood group is required.' });
 
     if (!formData.fh || !formData.fh.trim()) errors.push({ id: 'fh', sectionKey: 'sec_2', message: 'Destination & Routing — Origin hospital is required.' });
@@ -375,7 +400,7 @@ export function TransferForm({ onTransferCreated, initialData }) {
       const response = await api.createTransfer(payload, { 'Idempotency-Key': idempotencyKeyRef.current });
       idempotencyKeyRef.current = generateUUID();
       isDirtyRef.current = false;
-      storage.removeItem(DRAFT_STORAGE_KEY);
+      clearEphemeralDraft();
       setAvailableDraft(null);
       setShowReviewModal(false);
       setConsentConfirmed(false);

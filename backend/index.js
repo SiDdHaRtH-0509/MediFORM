@@ -2,23 +2,20 @@ const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 require('dotenv').config();
 const mongoose = require('mongoose');
-const { MongoMemoryServer } = require('mongodb-memory-server');
 const app = require('./app');
-const { startFollowUpScheduler } = require('./services/followUpSchedulerService');
-const { startMonitoringScheduler } = require('./services/referralMonitoringService');
+const { isStrictEnvironment, assertProductionEnvironment } = require('./config/envValidation');
+const { startFollowUpScheduler, stopFollowUpScheduler } = require('./services/followUpSchedulerService');
+const { startMonitoringScheduler, stopMonitoringScheduler } = require('./services/referralMonitoringService');
 
 const PORT = process.env.PORT || 5000;
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/mediform';
 
 function validateProductionEnvironment() {
-  if (process.env.NODE_ENV === 'production') {
-    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.includes('2026')) {
-      console.warn('[SECURITY WARNING] Default JWT_SECRET detected in production. Set a strong unique JWT_SECRET in your environment.');
-    }
-    if (!process.env.ENCRYPTION_KEY && !process.env.AES_SECRET_KEY) {
-      console.warn('[SECURITY WARNING] Default ENCRYPTION_KEY detected in production. Set a 32-byte ENCRYPTION_KEY in your environment.');
-    }
-  }
+  assertProductionEnvironment(process.env);
+}
+
+function sanitizeConnectionError(err) {
+  const raw = err && err.message ? String(err.message) : 'Unknown database connection error';
+  return raw.replace(/(mongodb(?:\+srv)?:\/\/)[^@\s]+@/gi, '$1[REDACTED]@');
 }
 
 let serverInstance = null;
@@ -26,14 +23,26 @@ let memoryServerInstance = null;
 
 async function startServer() {
   validateProductionEnvironment();
+
+  const isStrictEnv = isStrictEnvironment(process.env);
+  const rawMongoUri = (process.env.MONGODB_URI || '').trim();
+  const MONGODB_URI = rawMongoUri || (isStrictEnv ? '' : 'mongodb://localhost:27017/mediform');
+  if (!MONGODB_URI) {
+    throw new Error(`MONGODB_URI is required in ${process.env.NODE_ENV} environment.`);
+  }
   const isPlaceholderUri = MONGODB_URI.includes('<db_username>') || MONGODB_URI.includes('<password>');
 
   const mongoOptions = {
     serverSelectionTimeoutMS: 5000,
     maxPoolSize: 25,
     minPoolSize: 5,
-    socketTimeoutMS: 45000
+    socketTimeoutMS: 45000,
+    ...(isStrictEnv ? { tls: true } : {})
   };
+
+  if (isPlaceholderUri && isStrictEnv) {
+    throw new Error(`Placeholder MONGODB_URI is forbidden in ${process.env.NODE_ENV} environment.`);
+  }
 
   if (!isPlaceholderUri) {
     try {
@@ -41,10 +50,11 @@ async function startServer() {
       await mongoose.connect(MONGODB_URI, mongoOptions);
       console.log('Successfully connected to MongoDB server (pool size 5-25).');
     } catch (err) {
-      if (process.env.NODE_ENV === 'production' && process.env.ALLOW_MEMORY_FALLBACK !== 'true') {
-        throw new Error(`Production MongoDB connection failed: ${err.message}`);
+      const safeMessage = sanitizeConnectionError(err);
+      if (isStrictEnv) {
+        throw new Error(`${process.env.NODE_ENV} MongoDB connection failed: ${safeMessage}`);
       }
-      console.warn(`Primary MongoDB URI connection failed (${err.message}). Falling back to In-Memory MongoDB...`);
+      console.warn(`Primary MongoDB URI connection failed (${safeMessage}). Falling back to In-Memory MongoDB...`);
       await startInMemoryDatabase();
     }
   } else {
@@ -71,14 +81,17 @@ async function startServer() {
 }
 
 async function startInMemoryDatabase() {
+  const { MongoMemoryServer } = require('mongodb-memory-server');
   memoryServerInstance = await MongoMemoryServer.create();
   const mongoUri = memoryServerInstance.getUri();
   await mongoose.connect(mongoUri);
-  console.log('Successfully connected to In-Memory MongoDB at:', mongoUri);
+  console.log('Successfully connected to In-Memory MongoDB (local dev only).');
 }
 
 async function gracefulShutdown(signal) {
   console.log(`\nReceived ${signal}. Gracefully shutting down MediFORM API...`);
+  stopFollowUpScheduler();
+  stopMonitoringScheduler();
   if (serverInstance) {
     await new Promise(resolve => serverInstance.close(resolve));
   }
@@ -93,6 +106,6 @@ process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
 startServer().catch((err) => {
-  console.error('Failed to start MediFORM server:', err);
+  console.error('Failed to start MediFORM server:', sanitizeConnectionError(err));
   process.exit(1);
 });

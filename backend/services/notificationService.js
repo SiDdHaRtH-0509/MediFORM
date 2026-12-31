@@ -2,13 +2,14 @@ const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
+const escapeRegex = require('../utils/escapeRegex');
 
 /**
  * Resolves patient user account from patientId/UHID
  */
 async function resolvePatientUser(patientId) {
   if (!patientId) return null;
-  const cleanPid = patientId.trim();
+  const cleanPid = escapeRegex(patientId.trim());
   return await User.findOne({
     $or: [
       { username: new RegExp(`^${cleanPid}$`, 'i') },

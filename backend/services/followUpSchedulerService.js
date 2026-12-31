@@ -1,5 +1,6 @@
 const FollowUp = require('../models/FollowUp');
 const notificationService = require('./notificationService');
+const { acquireLease, releaseLease, assertLeaseHeld, createLeaseRenewer } = require('./schedulerLeaseService');
 
 /**
  * Configurable timings for follow-up reminders and status progression.
@@ -17,7 +18,7 @@ const FOLLOWUP_CONFIG = {
  * Core processing cycle for automated follow-up status progression and reminder generation.
  * Accepts optional `customNow` for deterministic unit and integration testing.
  */
-async function processFollowUpRemindersAndStatuses(customNow = null) {
+async function processFollowUpRemindersAndStatuses(customNow = null, { shouldAbort = null, assertOwnership = null } = {}) {
   const now = customNow ? new Date(customNow) : new Date();
 
   // Query only active follow-ups (completed or cancelled appointments stop receiving reminders)
@@ -28,10 +29,22 @@ async function processFollowUpRemindersAndStatuses(customNow = null) {
   const stats = {
     processedCount: activeFollowUps.length,
     statusTransitions: 0,
-    remindersDispatched: 0
+    remindersDispatched: 0,
+    abortedForLeaseLoss: false
   };
 
   for (const followUp of activeFollowUps) {
+    if (typeof shouldAbort === 'function' && shouldAbort()) {
+      stats.abortedForLeaseLoss = true;
+      break;
+    }
+    if (typeof assertOwnership === 'function') {
+      const check = await assertOwnership();
+      if (!check || !check.held) {
+        stats.abortedForLeaseLoss = true;
+        break;
+      }
+    }
     const dueTime = new Date(followUp.dueDate).getTime();
     const nowTime = now.getTime();
     const diffMs = dueTime - nowTime;
@@ -124,38 +137,172 @@ async function processFollowUpRemindersAndStatuses(customNow = null) {
 }
 
 let schedulerTimer = null;
+let isFollowUpCycleRunning = false;
+let activeFollowUpLease = null;
+const schedulerState = {
+  startedAt: null,
+  intervalMs: FOLLOWUP_CONFIG.CHECK_INTERVAL_MS,
+  lastRunStartedAt: null,
+  lastRunFinishedAt: null,
+  lastSuccessAt: null,
+  lastErrorAt: null,
+  lastErrorMessage: null,
+  lastStats: null,
+  skippedOverlapCount: 0,
+  leaseLostCount: 0,
+  totalRuns: 0,
+  totalErrors: 0
+};
+
+function getFollowUpSchedulerHealth(nowMs = Date.now()) {
+  const interval = schedulerState.intervalMs || FOLLOWUP_CONFIG.CHECK_INTERVAL_MS;
+  const staleThresholdMs = interval * 3;
+  let status = 'STOPPED';
+  if (schedulerTimer) {
+    const lastBeat = schedulerState.lastSuccessAt
+      ? new Date(schedulerState.lastSuccessAt).getTime()
+      : (schedulerState.startedAt ? new Date(schedulerState.startedAt).getTime() : 0);
+    if (schedulerState.lastErrorAt && (!schedulerState.lastSuccessAt || new Date(schedulerState.lastErrorAt) > new Date(schedulerState.lastSuccessAt))) {
+      status = 'ERROR';
+    } else if (lastBeat > 0 && nowMs - lastBeat > staleThresholdMs) {
+      status = 'STALE';
+    } else {
+      status = 'HEALTHY';
+    }
+  }
+  return {
+    status,
+    running: Boolean(isFollowUpCycleRunning),
+    intervalMs: interval,
+    startedAt: schedulerState.startedAt,
+    lastSuccessAt: schedulerState.lastSuccessAt,
+    lastErrorAt: schedulerState.lastErrorAt,
+    lastErrorMessage: schedulerState.lastErrorMessage,
+    skippedOverlapCount: schedulerState.skippedOverlapCount,
+    leaseLostCount: schedulerState.leaseLostCount,
+    totalRuns: schedulerState.totalRuns,
+    totalErrors: schedulerState.totalErrors,
+    multiInstanceSafe: true,
+    lockStrategy: 'mongo_atomic_lease'
+  };
+}
 
 /**
- * Starts persistent background scheduler timer.
+ * Starts persistent background scheduler timer with in-process overlap guard,
+ * heartbeat tracking, and MongoDB-backed atomic distributed lease coordination.
  */
 function startFollowUpScheduler(intervalMs = FOLLOWUP_CONFIG.CHECK_INTERVAL_MS) {
   if (schedulerTimer) return;
-  schedulerTimer = setInterval(async () => {
-    try {
-      await processFollowUpRemindersAndStatuses();
-    } catch (err) {
-      console.error('Follow-up scheduler tick error:', err.message);
-    }
-  }, intervalMs);
+  schedulerState.startedAt = new Date().toISOString();
+  schedulerState.intervalMs = intervalMs;
 
+  const tick = async () => {
+    if (isFollowUpCycleRunning) {
+      schedulerState.skippedOverlapCount++;
+      console.warn('Follow-up scheduler tick skipped: previous cycle still running.');
+      return;
+    }
+    let leaseHeld = false;
+    let leaseToken = null;
+    let leaseOwner = null;
+    let renewer = null;
+    const leaseTtlMs = Math.max(15000, Math.min(intervalMs - 1000, 60000));
+    const cooldownMs = Math.max(0, Math.floor(intervalMs * 0.85));
+    isFollowUpCycleRunning = true;
+    schedulerState.lastRunStartedAt = new Date().toISOString();
+    schedulerState.totalRuns++;
+    try {
+      const lease = await acquireLease('followup_scheduler', { ttlMs: leaseTtlMs });
+      if (!lease.acquired) {
+        schedulerState.skippedOverlapCount++;
+        return;
+      }
+      leaseHeld = true;
+      leaseToken = lease.fencingToken;
+      leaseOwner = lease.ownerId;
+      activeFollowUpLease = { ownerId: leaseOwner, fencingToken: leaseToken };
+      renewer = createLeaseRenewer('followup_scheduler', {
+        ownerId: leaseOwner,
+        fencingToken: leaseToken,
+        ttlMs: leaseTtlMs,
+        onLeaseLost: (reason) => {
+          schedulerState.leaseLostCount++;
+          console.warn(`Follow-up scheduler lease lost (${reason}); halting remaining cycle work.`);
+        }
+      });
+      const stats = await processFollowUpRemindersAndStatuses(null, {
+        shouldAbort: () => renewer.isLost(),
+        assertOwnership: () => assertLeaseHeld('followup_scheduler', { ownerId: leaseOwner, fencingToken: leaseToken })
+      });
+      schedulerState.lastStats = stats;
+      if (renewer.isLost() || stats.abortedForLeaseLoss) {
+        leaseHeld = false;
+        activeFollowUpLease = null;
+        return;
+      }
+      schedulerState.lastSuccessAt = new Date().toISOString();
+      schedulerState.lastRunFinishedAt = schedulerState.lastSuccessAt;
+      renewer.stop();
+      await releaseLease('followup_scheduler', {
+        ownerId: leaseOwner,
+        fencingToken: leaseToken,
+        status: 'SUCCESS',
+        cooldownMs
+      });
+      leaseHeld = false;
+      activeFollowUpLease = null;
+    } catch (err) {
+      schedulerState.totalErrors++;
+      schedulerState.lastErrorAt = new Date().toISOString();
+      schedulerState.lastErrorMessage = err.message;
+      schedulerState.lastRunFinishedAt = schedulerState.lastErrorAt;
+      if (renewer) renewer.stop();
+      if (leaseHeld && (!renewer || !renewer.isLost())) {
+        await releaseLease('followup_scheduler', {
+          ownerId: leaseOwner,
+          fencingToken: leaseToken,
+          status: 'ERROR',
+          cooldownMs
+        }).catch(() => {});
+      }
+      activeFollowUpLease = null;
+      console.error('Follow-up scheduler tick error:', err.message);
+    } finally {
+      if (renewer) renewer.stop();
+      isFollowUpCycleRunning = false;
+    }
+  };
+
+  schedulerTimer = setInterval(tick, intervalMs);
   if (schedulerTimer.unref) {
     schedulerTimer.unref(); // Ensure timer does not block process exit
   }
 }
 
 /**
- * Clears background scheduler timer.
+ * Clears background scheduler timer and safely releases any actively held lease.
  */
 function stopFollowUpScheduler() {
   if (schedulerTimer) {
     clearInterval(schedulerTimer);
     schedulerTimer = null;
   }
+  if (activeFollowUpLease) {
+    const held = activeFollowUpLease;
+    activeFollowUpLease = null;
+    releaseLease('followup_scheduler', {
+      ownerId: held.ownerId,
+      fencingToken: held.fencingToken,
+      status: 'IDLE',
+      cooldownMs: 0
+    }).catch(() => {});
+  }
 }
 
 module.exports = {
   FOLLOWUP_CONFIG,
   processFollowUpRemindersAndStatuses,
+  getFollowUpSchedulerHealth,
   startFollowUpScheduler,
   stopFollowUpScheduler
 };

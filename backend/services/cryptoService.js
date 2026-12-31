@@ -6,10 +6,15 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12; // For AES-GCM
 const AUTH_TAG_LENGTH = 16;
 
-// Key management helper
+// Key management helper — fails closed in production and staging if key is missing/default
 function getSecretKey() {
-  const envKey = process.env.ENCRYPTION_KEY || 'default_secret_key_32_bytes_len!!';
-  return crypto.createHash('sha256').update(envKey).digest();
+  const envKey = (process.env.ENCRYPTION_KEY || process.env.AES_SECRET_KEY || '').trim();
+  const isStrict = process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging';
+  if (isStrict && (!envKey || envKey === 'default_secret_key_32_bytes_len!!' || envKey.length < 32)) {
+    throw new Error('ENCRYPTION_KEY is missing or invalid for production/staging environment.');
+  }
+  const effectiveKey = envKey || 'default_secret_key_32_bytes_len!!';
+  return crypto.createHash('sha256').update(effectiveKey).digest();
 }
 
 /**

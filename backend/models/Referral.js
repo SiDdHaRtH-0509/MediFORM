@@ -279,5 +279,6 @@ referralSchema.index({ sourceScreeningRef: 1, status: 1 });
 referralSchema.index({ patientId: 1, status: 1 });
 referralSchema.index({ receivingDoctorId: 1, status: 1 });
 referralSchema.index({ receivingHospital: 1, status: 1 });
+referralSchema.index({ referringHospital: 1, status: 1 });
 
 module.exports = mongoose.model('Referral', referralSchema);

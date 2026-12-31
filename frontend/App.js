@@ -1018,11 +1018,32 @@ function MainApp() {
   );
 }
 
+const IS_STAGING_ENV = process.env.EXPO_PUBLIC_APP_ENV === 'staging';
+
 export default function App() {
   return (
     <AuthProvider>
       <PreferencesProvider>
-        <MainApp />
+        <View style={{ flex: 1 }}>
+          {IS_STAGING_ENV ? (
+            <View
+              accessibilityRole="alert"
+              style={{
+                backgroundColor: '#92400e',
+                paddingVertical: 4,
+                paddingHorizontal: 12,
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 9999,
+              }}
+            >
+              <Text style={{ color: '#fef3c7', fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>
+                MEDIFORM STAGING — SYNTHETIC DATA ONLY
+              </Text>
+            </View>
+          ) : null}
+          <MainApp />
+        </View>
       </PreferencesProvider>
     </AuthProvider>
   );

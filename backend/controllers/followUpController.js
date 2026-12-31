@@ -4,6 +4,7 @@ const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
 const notificationService = require('../services/notificationService');
 const { processFollowUpRemindersAndStatuses } = require('../services/followUpSchedulerService');
+const escapeRegex = require('../utils/escapeRegex');
 
 /**
  * Helper to check doctor authorization for a referral
@@ -151,7 +152,7 @@ exports.getFollowUps = async (req, res) => {
       const verifiedUsername = ((req.currentUser && req.currentUser.username) || (req.user && req.user.username) || '').trim();
       baseQuery.$or = [
         { patientUserId: req.user.userId },
-        ...(verifiedUsername ? [{ patientId: new RegExp(`^${verifiedUsername}$`, 'i') }] : [])
+        ...(verifiedUsername ? [{ patientId: new RegExp(`^${escapeRegex(verifiedUsername)}$`, 'i') }] : [])
       ];
     } else {
       // Doctor: follow-ups where they are responsible or for authorized referrals
@@ -191,7 +192,7 @@ exports.getFollowUps = async (req, res) => {
       const verifiedUsername = ((req.currentUser && req.currentUser.username) || (req.user && req.user.username) || '').trim();
       countQuery.$or = [
         { patientUserId: req.user.userId },
-        ...(verifiedUsername ? [{ patientId: new RegExp(`^${verifiedUsername}$`, 'i') }] : [])
+        ...(verifiedUsername ? [{ patientId: new RegExp(`^${escapeRegex(verifiedUsername)}$`, 'i') }] : [])
       ];
     } else {
       countQuery.responsibleDoctorId = req.user.userId;
@@ -244,7 +245,7 @@ exports.getFollowUpById = async (req, res) => {
       });
     }
 
-    // IDOR Protection: Patient can only view their own
+    // IDOR Protection: Patient can only view their own; Doctor must be authorized for the referral
     if (req.user.role === 'patient') {
       const patUserIdStr = (req.user.userId || '').toString();
       const patUsername = (req.user.username || '').toLowerCase();
@@ -253,6 +254,17 @@ exports.getFollowUpById = async (req, res) => {
 
       const isOwner = (fPidStr && fPidStr === patUserIdStr) || (fPid && fPid === patUsername);
       if (!isOwner) {
+        return res.status(403).json({
+          success: false,
+          error: { code: 'FORBIDDEN_ACCESS', message: 'You are not authorized to view this follow-up.' }
+        });
+      }
+    } else {
+      const referral = await Referral.findOne({
+        $or: [{ _id: followUp.referralRef }, { referralId: followUp.referralId }]
+      });
+      const isResponsible = followUp.responsibleDoctorId && followUp.responsibleDoctorId.toString() === (req.user.userId || '').toString();
+      if (!isResponsible && (!referral || !isDoctorAuthorizedForReferral(req.user, referral))) {
         return res.status(403).json({
           success: false,
           error: { code: 'FORBIDDEN_ACCESS', message: 'You are not authorized to view this follow-up.' }
@@ -422,7 +434,7 @@ exports.recordAttendance = async (req, res) => {
       });
     }
 
-    // Patient check-in verification
+    // Patient check-in verification / Doctor authorization check
     if (req.user.role === 'patient') {
       const patUserIdStr = (req.user.userId || '').toString();
       const patUsername = (req.user.username || '').toLowerCase();
@@ -434,6 +446,17 @@ exports.recordAttendance = async (req, res) => {
         return res.status(403).json({
           success: false,
           error: { code: 'FORBIDDEN_ACCESS', message: 'You are not authorized to check in for this follow-up.' }
+        });
+      }
+    } else {
+      const referral = await Referral.findOne({
+        $or: [{ _id: followUp.referralRef }, { referralId: followUp.referralId }]
+      });
+      const isResponsible = followUp.responsibleDoctorId && followUp.responsibleDoctorId.toString() === (req.user.userId || '').toString();
+      if (!isResponsible && (!referral || !isDoctorAuthorizedForReferral(req.user, referral))) {
+        return res.status(403).json({
+          success: false,
+          error: { code: 'FORBIDDEN_FOLLOW_UP_ACTION', message: 'You are not authorized to record attendance for this follow-up.' }
         });
       }
     }

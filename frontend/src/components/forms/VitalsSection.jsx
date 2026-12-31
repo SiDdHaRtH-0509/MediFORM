@@ -13,11 +13,19 @@ export function VitalsSection({ formData, onChange, embedded = false }) {
 
   const news = calculateNEWS2(vitals);
   const badgeVariant =
-    news.riskLevel === 'HIGH' ? 'critical' : news.riskLevel === 'MEDIUM' ? 'warning' : 'success';
+    news.riskLevel === 'HIGH' ? 'critical'
+      : news.riskLevel === 'MEDIUM' ? 'warning'
+        : news.riskLevel === 'INCOMPLETE' ? 'neutral' : 'success';
   const borderColor =
-    news.riskLevel === 'HIGH' ? COLORS.criticalBorder : news.riskLevel === 'MEDIUM' ? COLORS.warningBorder : COLORS.border;
+    news.riskLevel === 'HIGH' ? COLORS.criticalBorder
+      : news.riskLevel === 'MEDIUM' ? COLORS.warningBorder : COLORS.border;
   const bgColor =
-    news.riskLevel === 'HIGH' ? COLORS.criticalBg : news.riskLevel === 'MEDIUM' ? COLORS.warningBg : COLORS.surfaceSubtle;
+    news.riskLevel === 'HIGH' ? COLORS.criticalBg
+      : news.riskLevel === 'MEDIUM' ? COLORS.warningBg : COLORS.surfaceSubtle;
+  const scoreColor =
+    news.riskLevel === 'HIGH' ? COLORS.critical
+      : news.riskLevel === 'MEDIUM' ? COLORS.warning
+        : news.riskLevel === 'INCOMPLETE' ? COLORS.textMuted : COLORS.success;
 
   const content = (
     <View>
@@ -26,12 +34,15 @@ export function VitalsSection({ formData, onChange, embedded = false }) {
           <View style={styles.newsLeft}>
             <Text style={styles.newsTitle}>NEWS2 Early Warning Score</Text>
             <Text style={styles.newsSub}>{news.label}</Text>
+            {news.notDocumentedParameters?.length > 0 && (
+              <Text style={styles.newsHint}>Not documented: {news.notDocumentedParameters.join(', ')}</Text>
+            )}
           </View>
           <View style={styles.newsRight}>
-            <Text style={[styles.newsScore, { color: news.riskLevel === 'HIGH' ? COLORS.critical : news.riskLevel === 'MEDIUM' ? COLORS.warning : COLORS.success }]}>
-              {news.score}
+            <Text style={[styles.newsScore, { color: scoreColor }]}>
+              {news.riskLevel === 'INCOMPLETE' ? '—' : news.score}
             </Text>
-            <Badge label={`${news.riskLevel} RISK`} variant={badgeVariant} />
+            <Badge label={news.riskLevel === 'INCOMPLETE' ? 'INCOMPLETE' : `${news.riskLevel} RISK`} variant={badgeVariant} />
           </View>
         </View>
       </View>
@@ -78,11 +89,11 @@ export function VitalsSection({ formData, onChange, embedded = false }) {
         </View>
         <View style={styles.cell}>
           <Input
-            label="Temperature (°C)"
+            label={`Temperature (${vitals.tempUnit === 'F' ? '°F' : '°C'})`}
             keyboardType="numeric"
             value={vitals.temp !== undefined && vitals.temp !== null ? String(vitals.temp) : ''}
             onChangeText={(txt) => updateVital('temp', txt ? Number(txt.replace(/[^0-9.]/g, '')) : null)}
-            placeholder="36.5–37.5"
+            placeholder={vitals.tempUnit === 'F' ? '97.7–99.5' : '36.5–37.5'}
             maxLength={5}
             style={{ marginBottom: 0 }}
           />
@@ -152,6 +163,11 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: COLORS.textSecondary,
     marginTop: 1,
+  },
+  newsHint: {
+    fontSize: 10,
+    color: COLORS.textMuted,
+    marginTop: 2,
   },
   newsRight: {
     flexDirection: 'row',
