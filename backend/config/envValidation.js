@@ -33,7 +33,7 @@ function parseAndValidateCorsOrigins(rawOrigin) {
   const origins = [];
   for (const part of parts) {
     if (part === '*' || part.includes('*')) {
-      return { valid: false, origins: [], reason: 'CORS_ORIGIN must not contain wildcard (*) entries in production.' };
+      return { valid: false, origins: [], reason: 'CORS_ORIGIN must not contain wildcard (*) entries in strict environments.' };
     }
     try {
       const parsed = new URL(part);
@@ -86,6 +86,18 @@ function validateMongoDbUri(rawUri) {
   return { valid: true, reason: null };
 }
 
+function extractDatabaseName(rawUri) {
+  if (!rawUri || typeof rawUri !== 'string') return '';
+  const afterScheme = rawUri.trim().replace(/^mongodb(\+srv)?:\/\//i, '');
+  const beforeQuery = afterScheme.split('?')[0];
+  const slashIdx = beforeQuery.indexOf('/');
+  if (slashIdx < 0) return '';
+  return beforeQuery.slice(slashIdx + 1).trim();
+}
+
+const PRODUCTION_DB_NAME_PATTERN = /(^|[_-])(prod|production)([_-]|$)/i;
+const STAGING_DB_NAME_PATTERN = /(^|[_-])(stage|staging|stg)([_-]|$)/i;
+
 /**
  * Validates mandatory production/staging environment configuration without ever logging or returning secret values.
  */
@@ -98,12 +110,14 @@ function validateProductionEnvironment(env = process.env) {
   const mongoCheck = validateMongoDbUri(env.MONGODB_URI);
   if (!mongoCheck.valid) {
     errors.push(mongoCheck.reason);
-  } else if (env.NODE_ENV === 'staging') {
-    const afterScheme = env.MONGODB_URI.trim().replace(/^mongodb(\+srv)?:\/\//i, '');
-    const slashIdx = afterScheme.indexOf('/');
-    const dbName = slashIdx >= 0 ? afterScheme.slice(slashIdx + 1).split('?')[0].trim() : '';
-    if (/(^|[_-])(prod|production)([_-]|$)/i.test(dbName)) {
+  } else {
+    const dbName = extractDatabaseName(env.MONGODB_URI);
+    if (!dbName) {
+      errors.push('MONGODB_URI must specify an explicit database name in strict environments.');
+    } else if (env.NODE_ENV === 'staging' && PRODUCTION_DB_NAME_PATTERN.test(dbName)) {
       errors.push('MONGODB_URI database name must not target a production database in staging.');
+    } else if (env.NODE_ENV === 'production' && STAGING_DB_NAME_PATTERN.test(dbName)) {
+      errors.push('MONGODB_URI database name must not target a staging database in production.');
     }
   }
 
@@ -145,6 +159,7 @@ module.exports = {
   KNOWN_DEFAULT_SECRETS,
   isStrictEnvironment,
   isWeakOrDefault,
+  extractDatabaseName,
   validateMongoDbUri,
   parseAndValidateCorsOrigins,
   validateProductionEnvironment,

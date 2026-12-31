@@ -39,10 +39,18 @@ const corsOriginCheck = isStrictEnv ? parseAndValidateCorsOrigins(process.env.CO
 app.use(cors({
   origin: (origin, callback) => {
     if (!isStrictEnv) return callback(null, true);
-    if (!corsOriginCheck.valid) return callback(new Error('CORS_ORIGIN is not safely configured for this environment.'));
+    if (!corsOriginCheck.valid) {
+      const err = new Error('CORS_ORIGIN is not safely configured for this environment.');
+      err.status = 503;
+      err.code = 'CORS_CONFIG_INVALID';
+      return callback(err);
+    }
     if (!origin) return callback(null, true); // non-browser server-to-server / curl healthcheck
     if (corsOriginCheck.origins.includes(origin)) return callback(null, true);
-    return callback(new Error('Origin not permitted by CORS policy.'));
+    const err = new Error('Origin not permitted by CORS policy.');
+    err.status = 403;
+    err.code = 'CORS_ORIGIN_DENIED';
+    return callback(err);
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-QR-UUID', 'X-QR-PIN', 'X-Request-Id']
