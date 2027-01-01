@@ -8,7 +8,7 @@ services:
     env: node
     region: singapore # Colocated with MongoDB Atlas AWS ap-southeast-1 (no Render regional surcharge)
     plan: starter # Paid plan required for multi-instance; free tier sleeps & supports 1 instance only
-    numInstances: 2 # Instance A + Instance B sharing the same staging Atlas cluster
+    numInstances: 1 # Instance A + Instance B sharing the same staging Atlas cluster
     rootDir: backend
     buildCommand: npm ci --omit=dev
     startCommand: npm start
