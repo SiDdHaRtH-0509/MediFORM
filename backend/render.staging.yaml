@@ -1,14 +1,14 @@
 # Render Staging Blueprint (TEMPLATE — NOT DEPLOYED)
 # Requires explicit user approval before provisioning.
-# NOTE: `numInstances: 2` requires a paid Render Starter/Standard plan (approx. $7-$25/mo per instance).
+# NOTE: `numInstances: 1` uses a single paid Render Starter instance (no multi-instance failover in this baseline).
 # Never reuse production MONGODB_URI, JWT_SECRET, OTP_SERVER_SECRET, ENCRYPTION_KEY, or SMTP credentials.
 services:
   - type: web
     name: mediform-backend-staging
     env: node
     region: singapore # Colocated with MongoDB Atlas AWS ap-southeast-1 (no Render regional surcharge)
-    plan: starter # Paid plan required for multi-instance; free tier sleeps & supports 1 instance only
-    numInstances: 1 # Instance A + Instance B sharing the same staging Atlas cluster
+    plan: starter # Paid plan avoids free-tier sleep; approved staging baseline runs 1 instance
+    numInstances: 1 # Single staging instance connected to the dedicated staging Atlas cluster
     rootDir: backend
     buildCommand: npm ci --omit=dev
     startCommand: npm start
